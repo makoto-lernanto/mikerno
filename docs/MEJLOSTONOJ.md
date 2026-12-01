@@ -3288,18 +3288,32 @@ fazoj B–J.
 **Lokaj rezultoj (2026-12-01, versio 0.10.0).** `just kontroli` finiĝis sen
 eraro: 93 host-testoj, `fmt`, la tri `clippy`-vokoj, la versia kaj dokumentara
 kontroloj (20 sistemvokoj, 52 pruvoj) kaj `cargo build --workspace --release`.
-La du ISO-oj konstruitaj el la laborarbo praŝarĝiĝis per
+La du ISO-oj konstruitaj el la puŝita komito `9025e4a` praŝarĝiĝis per
 `tools/kontroli-qemu.sh`: ambaŭ presis
 `[MiKerno] Saluton, mi estas MiKerno v0.10.0!`, atingis
 `Ligo 0.1 — objekta ŝelo de Horizonto · ABI 2` kaj finis per
-`[kerno] fina stato: 7 mortintaj, 0 pretaj, 0 blokitaj` (1028 tikoj sur
-`x86_64`, 1020 sur `arm64`), sen `MALBONE`.
+`[kerno] fina stato: 7 mortintaj, 0 pretaj, 0 blokitaj` (1029 tikoj sur
+`x86_64`, 1010 sur `arm64`), sen `MALBONE`.
 
 **Nuba DI (2026-12-01).** La runo
 [46600842879](https://github.com/makoto-lernanto/mikerno/actions/runs/46600842879) pri
 la koda komito `9025e4a` sukcesis en ĉiuj 62 taskoj: `kontroli-kaj-konstrui`,
 `permesiloj-kontroli`, `miri-kontroli`, la matrico `kani-kontroli` (52
-pruvoj) kaj la ISO-pakado kun la kvin QEMU-kontroloj.
+pruvoj) kaj la ISO-pakado kun la kvin QEMU-kontroloj. La sekva dokumenta
+komito `444b004` ankaŭ havis verdan runon
+([46601911988](https://github.com/makoto-lernanto/mikerno/actions/runs/46601911988),
+62 el 62).
+
+**Eldono.** [`v0.10.0`](https://github.com/makoto-lernanto/mikerno/releases/tag/v0.10.0)
+(etikedo ĉe `9025e4a`) enhavas `mikerno.iso` (SHA-256
+`68d6eab218f2483be21389fed1def9825b7aec336d468fe895cd2c54cb023f0b`) kaj
+`mikerno-arm.iso` (SHA-256
+`325636d453b61fe8fe9a46e41b869262b5c89d1c7c0f5a7f9163105e57a914f3`). La du
+ISO-oj estis konstruitaj el la puŝita kodo kaj praŝarĝitaj antaŭ la alŝuto:
+ambaŭ presis `[MiKerno] Saluton, mi estas MiKerno v0.10.0!`, atingis la ŝelon
+`Ligo 0.1 — objekta ŝelo de Horizonto · ABI 2` kaj finis per
+`[kerno] fina stato: 7 mortintaj, 0 pretaj, 0 blokitaj` (1029 tikoj sur
+`x86_64`, 1010 sur `arm64`), sen `MALBONE`.
 
 ---
 
