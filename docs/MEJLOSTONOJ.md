@@ -3295,6 +3295,12 @@ La du ISO-oj konstruitaj el la laborarbo praŝarĝiĝis per
 `[kerno] fina stato: 7 mortintaj, 0 pretaj, 0 blokitaj` (1028 tikoj sur
 `x86_64`, 1020 sur `arm64`), sen `MALBONE`.
 
+**Nuba DI (2026-12-01).** La runo
+[46600842879](https://github.com/makoto-lernanto/mikerno/actions/runs/46600842879) pri
+la koda komito `9025e4a` sukcesis en ĉiuj 62 taskoj: `kontroli-kaj-konstrui`,
+`permesiloj-kontroli`, `miri-kontroli`, la matrico `kani-kontroli` (52
+pruvoj) kaj la ISO-pakado kun la kvin QEMU-kontroloj.
+
 ---
 
 ### M21 — SMP, afineco kaj IPI (post 1.0)
