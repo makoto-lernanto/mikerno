@@ -2,7 +2,7 @@
 
 > Stabila eldono publikigita la 2026-11-27 kiel `v1.0.0`.
 >
-> Ĝisdatigita por versio: 1.0.0 (Cargo-laborloko)
+> Ĝisdatigita por versio: 0.10.0 (Cargo-laborloko)
 
 ## Malgranda kerno, plena kontrolo
 

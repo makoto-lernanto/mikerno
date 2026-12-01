@@ -249,7 +249,12 @@ komentoj kaj protokolaj nomoj de ambaŭ projektoj sekvu ĝin.
 | `restarigi procezon` | reset process tables | `inicialigi_procezon(id)`: la kapablotabelo estas statika laŭ identigilo, do `krei` restarigas ĝin por ke `KOMENCA_TENILO` validu ankaŭ post reuzo. |
 | `ABI-versio` | ABI version | `ABI_VERSIO = 2` ekde M14 Fazo 1; frostigita en M19 Fazo 2 (0.9.1). |
 | `ABI-frosto` | ABI freeze | La komuna aranĝo de ABI 2 — `Tenilo` (4 bajtoj), `Mesago` (96 bajtoj), la dudek voknumeroj kaj la erar-kodoj — fiksiĝis en 0.9.1; `libmikerno` asertas la grandezojn kaj la version dum la kompilado, kaj `kernologiko::abi` ripetas la kontrolon per unu-testoj. |
+| `ABI 3 (propono)` | ABI 3 (proposal) | La aldona kontrakto por K1, K2 kaj K8 en [`ABI-3-K1-K2.md`](ABI-3-K1-K2.md); `ABI_VERSIO` restas `2` ĝis la efektivigo. |
 | `referenca tabelo de ABI 2` | ABI 2 reference table | La tabelo en README §«Referenca tabelo de ABI 2» kun la numeroj `1`–`20`, argumentoj, rezultoj kaj eraroj; `tools/dokumentaro.sh` komparas la numerojn kun la konstantoj de `libmikerno::syscall`. |
+| `kunhava memoro` | shared memory | `SYS_KREI_KUNHAVAN`, `SYS_MAPI_KUNHAVAN`, `SYS_MALMAPI`; objekto kun posedanto, teniloj kaj mapadoj. |
+| `frambufa kapablo` | framebuffer capability | `SYS_FRAMBUF`; nur la kompozitoro mapas la frambufon. |
+| `mapanto` | mapper | La unu procezo, kiu rajtas mapi frambufon samtempe. |
+| `resursa rekordo` | resource record | `ResursaRekordo` kaj `SYS_RESURSOJ`; privataj kaj kunhavaj bajtoj, kapabloj kaj finpunktoj. |
 | `versio de la pakaĵo` | package version | `env!("CARGO_PKG_VERSION")`: la saluta linio legas ĝin dum kompilado. |
 | `kontroli version` / `ĝisdatigi version` | check / update the version | `tools/versio.sh --kontroli` / `--ĝisdatigi`; la sola fonto estas `Cargo.toml`. |
 | `nevalida tenilo` | invalid handle (`EBADF`) | `NEVALIDA_TENILO = -9`. |
@@ -275,6 +280,17 @@ komentoj kaj protokolaj nomoj de ambaŭ projektoj sekvu ĝin.
 | `aparata izolado` | device isolation | IOMMU malhelpas arbitran DMA. |
 | `DMA-mapo` | DMA mapping | IOMMU-donita traduko por aparato. |
 | `interrompa readresado` | interrupt remapping | IOMMU-akompananto por interrompoj. |
+| `SBDF` | segment/bus/device/function | La identeco de unu PCI-funkcio; `Sbdf` konservas ĉiujn kvar kampojn. |
+| `IOVA` | I/O virtual address | Aparata traduka adreso; neniam uzanta fizika adreso. |
+| `domajno` (IOMMU) | IOMMU domain | `DomajnoId`; ĉiu aparato havas sian propran kaj komenciĝas *deny all*. |
+| `busa regado` | bus mastering | La permeso de PCI-aparato fari DMA; nur `izolita` aŭ `aktiva` aparato rajtas ĝin. |
+| `nefidata` | unidentified | Aparato nekonata aŭ neidentigita; busa regado malŝaltita. |
+| `izolita` | isolated | Aparato ligita al propra domajno kun mapoj kaj malvalidigo; busa regado rajtigita. |
+| `aktiva` | active | La ŝoforo funkciigas izolitan aparaton. |
+| `malŝaltita` | disabled | Eraro, retiriĝo aŭ IOMMU-misfunkcio; busa regado malŝaltita. |
+| `fermita malsukceso` | fail closed | Ĉiu mankanta, nekonata aŭ misa stato lasas la aparaton sen busa regado. |
+| `misfunkcio` (IOMMU) | IOMMU fault | `Misfunkcio`: unuo, SBDF, domajno, IOVA kaj direkto; la fault-pado ne dereferencas la IOVA-on. |
+| `aparata stato-maŝino` | device state machine | `kernologiko::aparata_izolado::Aparato`; `busa_regado()` deriviĝas nur el la stato. |
 | `STAC-fenestro` | STAC window | `StacGardo`: mallonga Ring 0-alirejo al uzantaj paĝoj; `Drop` fermas ĝin per `CLAC`. |
 | `AC-bito` | AC flag | `STAC` starigas, `CLAC` nuligas por SMAP. |
 | `AC-provo` | AC probe | `firmigo::testi_ac()`: fermita, malfermita, nestita, restarigita, ŝtelita kaj purigita fenestro. |
@@ -525,7 +541,9 @@ eksteraj protokolaj nomoj:
 `IDT`, `GDT`, `TSS`, `APIC`, `PIT`, `COM1`, `Multiboot2`, `Xen-PVH`, `ELF`,
 `Limine`, `QEMU`, `OVMF`, `AAVMF`, `int 0x80`, `iretq`, `syscall`, `sysret`, `fork`, `exec`, `execve`, `brk`, `SYS_BRK`, `SYS_EXEC`, `SYS_ENIGI`, `SYS_LISTI`, `SYS_LEGI`, `SYS_PROCEZOJ`,
 `SYS_MORTIGI`, `SYS_LANĜI`, `SYS_FINI`, `ANSI`, `ASCII`, `UTF-8`, `W^X`, `CR0.WP`,
-`SMEP`, `SMAP`, `KASLR`, `IOMMU`, `DMA`, `PCI`, `DMAR`, `IVRS`, `STAC`, `CLAC`,
+`SMEP`, `SMAP`, `KASLR`, `IOMMU`, `DMA`, `PCI`, `PCIe`, `DMAR`, `IVRS`,
+`VT-d`, `AMD-Vi`, `SMMUv3`, `SBDF`, `IOVA`, `ECAM`, `MCFG`, `IORT`, `MSI`,
+`MSI-X`, `ITS`, `Bus Mastering`, `STAC`, `CLAC`,
 `KREI_FINPUNKTON`, `DONI`, `REVOKI`, `RICEVI_TEMPO`, `SENDI_TEMPO`, `FERMI`,
 `EBADF`, `EAGAIN`, `ENOSPC`, `EPIPE`, `EMSGSIZE`, `ETIMEDOUT`, `arm64`,
 `AArch64`, `EL0`, `EL0t`, `EL1`, `EL2`, `SVC`, `SVC64`, `GIC`, `GICv2`,
@@ -581,3 +599,7 @@ eksteraj protokolaj nomoj:
 16. La pruvokatalogo enhavu unu vicon por ĉiu `#[kani::proof]`, kun la plena
     pruvonomo, la dosiero kaj la invarianto; `tools/dokumentaro.sh --kontroli`
     malakceptas malkongruan nombron.
+17. Aparato restu `nefidata` ĝis ĝi estas ligita al propra domajno kaj ĉiuj
+    mapoj estas instalitaj kaj malvalidigitaj; nur `izolita` kaj `aktiva`
+    permesas busan regadon, kaj ĉiu eraro, retiriĝo aŭ IOMMU-misfunkcio
+    kondukas al `malŝaltita` (`kernologiko::aparata_izolado`).

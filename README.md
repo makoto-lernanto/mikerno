@@ -18,7 +18,7 @@ La celo de la projekto estas fari legeblan, hobleblan kaj pruveblan
 demonstration de kompleta unuprocesora kerno: de la unua instrukcio en 32-bita
 reĝimo ĝis antaŭokupa planisto, mesaĝa IK kaj uzanta procezo en Ring 3.
 
-- **Versio:** 1.0.0 (Cargo-laborloko)
+- **Versio:** 0.10.0 (Cargo-laborloko)
 - **Eldono:** `v1.0.0` (stabila; `v0.9.3` estis la antaŭeldono)
 - **Arkitekturo:** `x86_64` kaj `arm64` (AArch64), unuprocesora
 - **Cela triopo:** `x86_64-unknown-none`
@@ -904,7 +904,7 @@ KASLR-vojo same funkcias (`0x8c00000`) kaj nur SMEP/SMAP estas preterlasitaj.
 Ĉe sukcesa starto la seriala konzolo montras (mallongigite):
 
 ```text
-[MiKerno] Saluton, mi estas MiKerno v1.0.0!
+[MiKerno] Saluton, mi estas MiKerno v0.10.0!
 [kerno] KASLR: kerna bazo 0x… (deŝovo 0x…); la bildo venis de 0x100000
 [kerno] SMEP subtenata: jes
 [kerno] SMAP subtenata: jes
@@ -1112,7 +1112,7 @@ kaj la saman FNV-1a-haketon, do la bildo estas komparebla bajto post bajto.
 ├── libmikerno/
 │   └── src/{lib,kapablo,mesago,syscall}.rs
 ├── kernologiko/
-│   └── src/{lib,adreso,memoro,mesagujo,preta_vico,snds,vekotemporizilo,vojo}.rs
+│   └── src/{lib,adreso,aparata_izolado,memoro,mesagujo,preta_vico,snds,vekotemporizilo,vojo}.rs
 ├── horizonto/
 │   ├── build.rs, linker.ld     # 0x1_0000_0000 (4 GiB)
 │   └── src/{main,biblioteko,ligo}.rs
@@ -1123,7 +1123,9 @@ kaj la saman FNV-1a-haketon, do la bildo estas komparebla bajto post bajto.
 │   └── limine/                 # praŝarĝilo (binaraj dosieroj)
 ├── third_party/dejavu/         # permesilo de la fonto
 └── docs/
+    ├── ABI-3-K1-K2.md          # propono por ABI 3 (K1, K2, K8)
     ├── ANONCO-1.0.md           # preparita anonco por la eldono 1.0
+    ├── APARATA-IZOLADO.md      # minacmodelo kaj starta kontrakto de M20-A
     ├── ARM.md                  # plano por la arm64-ŝpuro
     ├── FLUOU.md                # deviga GU-gvidilo (FluoU)
     ├── FLUOU-montro.html       # vida montro de la gvidilo
@@ -1153,7 +1155,8 @@ kaj la saman FNV-1a-haketon, do la bildo estas komparebla bajto post bajto.
   bildon al hazarda 2 MiB-aliniiĝinta bazo kaj relokas ĝin; la kerno restas en
   la malalta duono, do la identeca mapo kaj ĉiuj ekzistantaj scenaroj
   senŝanĝe funkcias. Alta-duona kerno ne estis necesa por tiu ĉi firmigo, kaj
-  IOMMU-izolado venas en M20 (post 1.0).
+  IOMMU-izolado venas en M20 (post 1.0); la minacmodelo kaj la starta
+  stato-maŝino estas fiksitaj en `docs/APARATA-IZOLADO.md` (M20-A, 0.10.0).
 - **Unuprocesora**: neniu SMP aŭ CPU-afineco.
 - **Fiksaj limoj**: 8 fadenoj, 16 mesaĝoj po fadeno, 64 bajtoj po mesaĝo,
   4 GiB fizika memoro.

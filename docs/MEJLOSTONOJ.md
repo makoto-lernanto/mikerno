@@ -1,6 +1,6 @@
 # Mejloŝtonoj de MiKerno
 
-> Stato: 2026-11-27 · Versio de la Cargo-laborloko: 1.0.0
+> Stato: 2026-12-01 · Versio de la Cargo-laborloko: 0.10.0
 >
 > Ĉi tiu dokumento registras kion MiKerno jam atingis, per kio tio estas
 > pruvita, kaj kio venas poste. Ĝi estas la inĝeniera taglibro de la projekto,
@@ -32,8 +32,9 @@
 | M17 | Konservado, dosiersistemo, ŝelo | Plenumita | `virtio-blk` legas/skribas 64 sektorojn; SNDS (6 dosieroj, 1 dosierujo; PCI kaj MMIO); `SYS_BRK`, `SYS_EXEC` kaj `SYS_LANĜI` en Ring 3; Ligo kun `listi`, `procezoj`, `mortigi`, `ruli`; `virtio-blk` MMIO-vojo funkcias sur `arm64`; `#[allow]`-purgado por M17 plenigita |
 | M18 | DI, testoj, plena pruvaro | Plenumita | GitHub Actions verde (fmt, clippy, 71 host-testoj, konstruo, Miri, 43 Kani-pruvoj); ses fazoj 0.8.0–0.8.5, ĉiu kun verda DI kaj ISO el la Eldono |
 | M19 | Plena pruvaro kaj 1.0 | Plenumita | Fazo 5: verda DI, kvar validigitaj praŝarĝoj kaj stabila Eldono `v1.0.0` |
-| M20 | Aparata izolado: IOMMU, PCI/DMA | Post 1.0 | — |
-| M21 | SMP, afineco kaj IPI | Post 1.0 | — |
+| M20 | Aparata izolado: IOMMU, PCI/DMA | Fazo A (0.10.0) efektivigita; fazoj B–J planitaj | Stato-maŝino kaj IOMMU-kontrakto en [`APARATA-IZOLADO.md`](APARATA-IZOLADO.md); 93 host-testoj |
+| M21 | SMP, afineco kaj IPI | Post 1.0; proponitaj akceptkriterioj sube | Du CPU-oj en QEMU sur `x86_64` kaj `arm64`; IPI, TLB-forigo kaj samtempa planado validigitaj |
+| M22 | ABI 3: kunhava memoro, frambufa kapablo, resursoj | Kontrakto proponita | [ABI-3-K1-K2.md](ABI-3-K1-K2.md) |
 
 ### 1.1. La `arm64`-ŝpuro (A0–A4), kunfandita en M15
 
@@ -189,6 +190,7 @@ eniras la kernan bildon.
 | 2026-11-25 | 0.9.3 | 66 | 15678 | 12184 | 2070 | 1424 |
 | 2026-11-27 | 1.0.0 | 66 | 15678 | 12184 | 2070 | 1424 |
 | 2026-11-27 | 1.0.0 | 66 | 15678 | 12184 | 2070 | 1424 |
+| 2026-12-01 | 0.10.0 | 67 | 15988 | 12372 | 2150 | 1466 |
 
 ---
 
@@ -2974,15 +2976,478 @@ la fina, stabila publikigo.
 
 ### M20 — Aparata izolado (post 1.0)
 
-**Celo.** Malhelpi, ke aparato atingu arbitran fizikan memoron per DMA.
+**Celo.** Malhelpi, ke PCI-aparato legu, skribu aŭ interrompu ekster eksplicite
+rajtigita DMA-mapado. M20 fermas la nunan breĉon de M17: la `virtio-blk`-vicoj
+loĝas en kernaj kadroj kaj nun estas atingeblaj per la identeca mapo.
 
-**Taskoj.** ACPI `DMAR`/`IVRS`-analizo, PCI-enumerado, radikaj kaj kuntekstaj
-tabeloj por la IOMMU, DMA-mapoj por ĉiu aparato, interrompa readresado;
-QEMU-matrico kun `intel-iommu`.
+**Limo kaj subtenata platformo.** Ĉi tiu M20 kovras `x86_64`-PCI per Intel
+VT-d (`DMAR`) kaj AMD-Vi (`IVRS`), kaj `arm64` per SMMUv3, kun `virtio-blk`
+kiel unua produktiva DMA-konsumanto sur ambaŭ. PCI-enumerado devas identigi
+segmenton, buson, aparaton kaj funkcion (SBDF), ne nur la unuan funkcion sur
+buso 0. La nuna `arm64`-vojo uzas VirtIO-MMIO; ĝi ne estas protektata de la
+QEMU `virt`-SMMU, kiu kovras la PCIe-topologion. M20 do aldonas Arm PCIe-
+transporton por la testata `virtio-blk`-vojo. VirtIO-MMIO restas eksplicite
+neizolita ĝis SMMU-subteno por tiu transporto estas pruvita, aŭ ĝis la
+neizolita aparato estas forigita/malŝaltita en sekureca produktada agordo.
+Arm MSI-readresado apartenas al GIC ITS, ne al SMMUv3. M20 ne rajtas esti
+priskribita kiel izolado de aparatoj, kiuj ne estas ligitaj al la IOMMU.
 
-**Akceptkriterioj.** Aparato povas atingi nur siajn proprajn DMA-mapojn; nevalida
-mapo produktas raportitan `FAULT` anstataŭ silentan memoran korupton. Ĉi tiu
-mejloŝtono venas post 1.0, ĉar ĝi dependas de la PCI/aparata tavolo el M17.
+**Sekureca regulo.** PCI Bus Mastering restas malŝaltita ĝis la aparato estas
+identigita, ligita al izolita domajno kaj ĉiuj necesaj IOMMU-mapoj estas
+instalitaj kaj malvalidigitaj. Mankanta, nekonata aŭ misa IOMMU-tabelo,
+nekompleta kovro de aparato aŭ malsukcesa mapado signifas *fail closed*:
+la aparato ne startas kaj Bus Mastering ne estas ŝaltita. Neniu nerekta
+identa mapo, `passthrough`-domajno aŭ silenta IOMMU-bypass estas permesata.
+Ĉiu aparato ricevas propran domajnon; nur eksplicite dividita memoro rajtas
+esti mapita en pli ol unu domajnon.
+
+#### Fazoj de efektivigo
+
+1. **M20-A — minacmodelo, kapabloj kaj starta kontrakto**
+   - Dokumentu la minacmodelon: malica aŭ fuŝa aparato povas fari arbitrajn
+     DMA-petojn kaj MSI-ojn; la IOMMU devas limigi ilin sendepende de la
+     kerna programaro post kiam Bus Mastering estas ŝaltita.
+   - Difinu la komunan IOMMU-interfacon: malkovri unuojn, ligi SBDF al
+     domajno, mapigi/malmapigi IOVA-intervalon, malvalidigi tradukojn, legi
+     misfunkciojn kaj malŝalti aparaton. La interfaco ne ricevu krudajn
+     uzantajn fizikajn adresojn.
+   - Difinu startan staton por ĉiu aparato: `nefidata`, `izolita`, `aktiva`
+     aŭ `malŝaltita`. Nekonata aparato restas `nefidata`; neniu vojo rajtas
+     ŝalti busan regadon antaŭ la transiro al `izolita`.
+   - Fiksu la arkitekturan limon supre: x86-64 PCI uzas VT-d aŭ AMD-Vi;
+     `arm64` PCI uzas SMMUv3; Arm VirtIO-MMIO restas ekster la izolita
+     konfiguracio ĝis ĝi mem estas pruvita aŭ malŝaltita.
+
+   **Akcepto:** la dokumentita stato-diagramo kovras detekton, sukcesan
+   mapadon, eraron, retiriĝon kaj IOMMU-foreston. Testo montras, ke ĉiu erara
+   aŭ nekonata stato lasas Bus Mastering malŝaltita. Neniu efektiviga fazo
+   komenciĝas antaŭ ol la SBDF/domajna posedmodelo kaj la fail-closed-regulo
+   estas reviziitaj.
+
+2. **M20-B — ACPI-tabeloj kaj PCI-identeco**
+   - Akiru kaj validigu la ACPI-radikon per ĉiu subtenata x86-praŝarĝa vojo;
+     analizu `DMAR` kaj `IVRS` sen dereferenci adreson antaŭ kontrolo de
+     longo, alineigo, memora regiono kaj checksum.
+   - Por `arm64`, analizu la FDT-nodon de PCIe ECAM kaj SMMUv3, inkluzive de
+     `reg`, interrompoj, `#iommu-cells` kaj la PCI `iommu-map`-traduko de
+     requester ID al Stream ID. Se UEFI/ACPI estas deklarita subtenata por
+     M20, analizu ankaŭ `IORT`; ne supozu, ke la FDT kaj ACPI identigiloj
+     kongruas sen kontrolo.
+   - Analizu nur la bezonatajn strukturojn, sed kontrolu ĉiujn sublongojn,
+     rezervitajn bitojn, tipajn grandecojn, SBDF-amplekson kaj IOMMU-MMIO-
+     intervalojn. Nekonata struktura tipo estu sekure preterirebla laŭ la
+     tabelkontrakto; nekonata kritika kapablo aŭ kontraŭdira aparato-skuopo
+     rifuzu la koncernan aparaton.
+   - Etendu PCI-enumeradon al ĉiuj subtenataj segmentoj/busoj kaj
+     plurfunkciaj aparatoj per validigita ECAM/`MCFG`-regiono; se la
+     efektivigo uzas la malnovan konfiguracian pordon, eksplicite limigu ĝian
+     kovron al segmento 0. Konservu SBDF kaj la origina firmware-skuopo; ne
+     kunfandu aparatojn laŭ vendor/device ID.
+   - Apartigu purajn analizilojn de MMIO/IO-aliro, por ke malbonformaj
+     tabeloj estu testeblaj kiel gastigaj unuotestoj.
+
+   **Akcepto:** gastigaj testoj kovras validajn Intel `DMAR`, AMD `IVRS`,
+   Arm FDT kaj, se en la subtena matrico, `IORT` ekzemplojn; checksum-
+   malsukceson, tranĉitan kapon/eron, longan eron ekster la tabelo,
+   misaliniigitan MMIO, duoblan aŭ kontraŭdiran SBDF/Stream-ID-skuopon,
+   nekonatan tipon kaj maksimumajn limojn. Ĉiu misa enigo redonas eksplicitan
+   eraron sen paniko, elira legado aŭ skribo. En QEMU la sama aparato estas
+   identigita per la sama SBDF en la koncernaj BIOS/UEFI/FDT-startoj; mankanta
+   aŭ nekongrua IOMMU-informo ne kaŭzas falsan sukceson.
+
+3. **M20-C — Intel VT-d (DMAR)**
+   - Inicializu nur validigitajn remap-unuojn; kontrolu registrajn kapablojn,
+     adreslarĝon kaj subtenatajn paĝ-grandecojn antaŭ ol skribi al MMIO.
+   - Kreu radikajn/kuntekstajn kaj duanivelajn paĝtabelojn el kernaj kadroj.
+     Ĉiu PCI-funkcio komenciĝas en domajno de *deny all*; mapo aldonas nur
+     eksplicitajn legajn/skribajn rajtojn.
+   - Efektivigu korektan ordon de paĝtabelaj skriboj, `IOTLB`/kunteksta
+     invalidigo, atendado de kompletigo kaj erara reakiro. Bus Mastering
+     restas malŝaltita ĝis radiko, kunteksto, paĝtabelo kaj invalidigo estas
+     kompletaj.
+   - Ne subtenataj skaleblaj reĝimoj, PASID, ATS, superpaĝoj aŭ neklaraj
+     firmware-reĝimoj estu rifuzitaj, ne supozitaj.
+
+   **Akcepto:** QEMU `q35` kun
+   `-device intel-iommu,pt=off,caching-mode=on,intremap=on,default-bus-bypass-iommu=off`
+   kaj `virtio-blk-pci,iommu_platform=on` detektas `DMAR`, starigas la VT-d-on
+   kaj atribuas `virtio-blk` al sia propra domajno.
+   La kerna memortabelo montras, ke la aparato vidas nur la asignitajn IOVA-
+   paĝojn; IOVA-ekstermapa legado/skribado produktas fault-recordon kun SBDF,
+   IOVA kaj direkto. Ĉiu fiasko dum inicializo lasas la aparaton sen Bus
+   Mastering kaj sen komenciĝo de la ŝoforo.
+
+4. **M20-D — AMD-Vi (IVRS)**
+   - Analizu IVRS-aparatajn enirojn kaj kapablojn; kreu device-table-erojn,
+     domajnon, tradukajn paĝtabelojn, komandan kaj eventan protokolon laŭ la
+     reala aparat-kapablo.
+   - Uzu la saman fail-closed-DMA-interfacon kiel VT-d, sed konservu la
+     arkitekture malsamajn barilojn, komandojn, kaŝmemorajn invalidigojn kaj
+     fault-registradon malantaŭ la AMD-Vi-malantaŭo.
+   - Ne falu reen al pastra reĝimo se IVRS ne kongruas, se la aparato ne
+     estas kovrita aŭ se invalidigo ne finiĝas.
+
+   **Akcepto:** QEMU `q35` kun
+   `-device amd-iommu,pt=off,dma-remap=on,intremap=on` kaj
+   `virtio-blk-pci,iommu_platform=on` malkovras `IVRS`, izolas `virtio-blk`
+   kaj trapasas la samajn map/unmap kaj ekster-IOVA fault-testojn kiel VT-d.
+   La gastigaj testoj kovras malbonformajn IVRS-erojn. Se la QEMU-versio ne
+   efektive liveras la bezonatan tradukon aŭ fault-raporton, la Fazo ne estas
+   akceptita per sola logmesaĝo; uzu kontrolitan testaparaton aŭ marku la
+   blokilon eksplicite.
+
+5. **M20-E — DMA-mapilo kaj `virtio-blk`**
+   - Aldonu DMA-bufro-API-on kun posedata mapregistraĵo: aparato/domajno,
+     IOVA, fizikaj kadroj, longo, direkto (`aparato legas`/`aparato skribas`)
+     kaj vivciklo. Kontrolu superfluon, paĝlimojn, alineigon kaj la DMA-maskon
+     de la aparato.
+   - Mapu la virtio-priskribilan vicon, disponeblan/uzitan ringojn, petkapon,
+     staton kaj datumojn antaŭ ol transdoni la priskribilojn. La aparato ricevu
+     IOVA-ojn, neniam kernajn virtualajn aŭ fizikajn adresojn.
+   - Konservu la paĝojn ĝis la aparato finas la peton. Malmapu post kompletigo,
+     unue ĉesigante aŭ drenante la aparaton; ne liberigu aŭ reuzu kadron dum
+     DMA ankoraŭ povas okazi. Kontrolu postulatajn kaŝmemorajn/barilajn
+     operaciojn, eĉ se la QEMU-gasto uzas koheran RAM-on.
+   - Malsukcesa mapo aŭ mallongigita DMA-bufro devas ĉesigi la peton antaŭ
+     aparato-sciigo. Neniu sinkrona polling-loop rajtas kaŝi IOMMU-faulton aŭ
+     atendi sen limo.
+
+   **Akcepto:** sub VT-d kaj AMD-Vi, la ekzistanta `virtio-blk`-memprovo
+   legas la atendatajn 64 sektorojn, kongruas kun la historia FNV-1a-haketo,
+   skribas/relegas/restarigas la provan sektoron, kaj ne generas IOMMU-faulton.
+   Diagnostika provo konfirmas, ke ĉiuj priskribilaj kaj datumaj adresoj estas
+   IOVA-oj ene de la aparato-domajno kaj ke la kadroj ne estas liberigitaj
+   antaŭ kompletigo. Nul-longa peto, tro granda peto, map-eraro kaj aparato-
+   tempolimo redonas eraron kaj lasas la alokilon sen kadro-liko.
+
+6. **M20-F — x86-interrompa readresado**
+   - VT-d kaj AMD-Vi devas malkovri ĉu interrompa readresado estas subtenata
+     kaj inicializi ĝin antaŭ ol PCI-aparato rajtas generi MSI/MSI-X.
+   - Mapu ĉiun permesitan interrompan fonton al la ĝusta celo kaj vektoro;
+     nekonata requester ID, nevalidaj MSI-adresoj kaj nesubtenata readresada
+     reĝimo estu rifuzitaj. La aparato ne rajtas elekti arbitran CPU aŭ
+     vektoron.
+   - La unua M20-akcepto ne bezonas SMP: la nuna ununura CPU estas la sola
+     permesita celo. La kontrakto tamen ne fiksu la aparatan tabelon tiel, ke
+     M21 ne povos aldoni CPU-celojn.
+
+   **Akcepto:** QEMU VT-d kaj AMD-Vi-profiloj ŝaltas la readresadan kapablon
+   eksplicite. Testaparato sendas permesitan MSI kaj ĝi atingas nur la
+   asignitan vektoron; nekovrita requester ID aŭ ŝanĝita MSI-celo estas
+   blokita kaj registrita, sen vektora misdirekto aŭ silenta perdo. Se la
+   QEMU-modelo ne povas generi la negativan scenaron, la efektivigo havas
+   testan backend-on, kiu ekzercas la saman produktan validigan kodon, kaj la
+   limigo estas registrita; tio ne anstataŭas la devigan QEMU pozitivan
+   end-to-end-teston.
+
+7. **M20-G — Arm SMMUv3 por PCIe-DMA**
+   - Inicializu SMMUv3 laŭ ĝiaj legitaj kapabloj: traduka adreso-larĝo,
+     paĝgrandecoj, Stream Table, Command Queue, Event Queue kaj tutmondaj
+     kontrolaj/fault-registroj. Rifuzu nekongruajn aŭ nesubtenatajn reĝimojn;
+     ne agordu aparaton al bypass.
+   - Kreu apartan Stream Table Entry kaj tradukan domajnon por ĉiu PCI-funkcio.
+     La `iommu-map`/`IORT`-rezulto ligu la PCI requester ID-on al la ĝusta
+     Stream ID; nekonata aŭ duobla Stream ID restu blokita.
+   - Komencu per unu eksplicita traduka stadio (SMMU S1 aŭ S2, elektita kaj
+     dokumentita laŭ la disponebla QEMU/arkitektura subteno). La IOVA-spaco
+     estu deny-all ĝis DMA-mapilo instalas la postulatajn paĝojn. Publikigu
+     ŝanĝojn nur post la postulataj bariloj, komandoj kaj `CMD_SYNC`-konfirmo.
+   - La SMMU fault-pado registru Event Queue-erojn sen fidi la nevalidan
+     IOVA-on, malŝaltu aŭ izolu la kulpan aparaton kaj ne haltigu aliajn
+     aparatojn.
+
+   **Akcepto:** QEMU `virt` kun `iommu=smmuv3,default-bus-bypass-iommu=off`,
+   GICv3 kaj PCIe donas FDT/ACPI priskribon kongruan kun la komencigita SMMU.
+   La Arm `virtio-blk-pci` estas en sia propra Stream Table/domain; permesita
+   DMA sukcesas, ekster-IOVA aliro produktas Event Queue-eraron kun Stream ID,
+   IOVA kaj direkto, kaj fremda/gardmemoro restas senŝanĝa. La provo kontrolas
+   per SMMU-statuso kaj negativa DMA-testo, ke la aparato ne uzas bypass.
+
+8. **M20-H — Arm PCIe kaj `virtio-blk`-DMA**
+   - Aldonu al `arm64` PCIe ECAM-detekton kaj validigitan SBDF-enumeradon
+     uzante la platformajn `reg`, `ranges` kaj `bus-range`-informojn. Ne uzu
+     x86 `0xCF8/0xCFC`-pordojn en la Arm-malantaŭo.
+   - Aldonu la PCI-modernan VirtIO-transporton sur Arm aŭ ekstraktu la
+     arkitektur-neŭtralan parton de la ekzistanta transporto. Negocu
+     `VIRTIO_F_ACCESS_PLATFORM`; se la aparato ne akceptas ĝin, la ŝoforo
+     malsukcesu fermite kaj ne startigu DMA.
+   - La `virtio-blk`-priskribiloj, ringoj kaj datumaj adresoj estu IOVA-oj
+     redonitaj de la komuna DMA-mapilo. La ekzistanta VirtIO-MMIO-vojo ne
+     rajtas esti elektita kiel silenta rezervo sub M20.
+
+   **Akcepto:** la Arm `Image`-praŝarĝa vojo kun QEMU `virt` kaj SMMUv3
+   identigas la PCI-aparaton, pruvas la negocon de `ACCESS_PLATFORM`, kaj
+   plenumas la saman 64-sektoran FNV-haketon kaj skribo/restarigo-teston kiel
+   x86-64. Ĉiuj priskribilaj kaj datumaj adresoj estas validigitaj kiel IOVA;
+   aparato sen `ACCESS_PLATFORM`, sen Stream ID aŭ sen IOMMU-mapo estas
+   rifuzita antaŭ ol Bus Mastering.
+
+9. **M20-I — Arm MSI per GIC ITS**
+   - Traktu MSI-remapadon aparte de DMA-remapado: SMMUv3 tradukas DMA, dum
+     GIC ITS tradukas MSI-identigilojn al permesitaj interrupt ID-oj kaj
+     CPU-celoj.
+   - Aldonu GICv3/ITS-inicialigon kaj la aparatan MSI-allokadon nur post kiam
+     la firmware-priskribo (FDT aŭ subtenata `IORT`/GIC-tabelo) estas
+     validigita. Asociu MSI-erojn kun la ĝusta PCI requester ID kaj ne permesu
+     al aparato mem elekti arbitran interrupt ID-on.
+   - Se ITS ne estas disponebla, uzu nur eksplicite subtenatan kaj validigitan
+     INTx-vojon; alie ne startigu la PCI-aparaton. Ne konfuzu GICv2m, ITS kaj
+     SMMUv3-on.
+
+   **Akcepto:** QEMU `virt` kun GICv3/ITS liveras MSI al la asignita vektoro
+   kaj neniu alia; nekonata requester ID aŭ nevalida MSI-identigilo estas
+   blokita kaj registrita. Se la testata aparato uzas INTx, dokumentu kaj
+   testu tiun limigitan vojon aparte; ĝi ne anstataŭas MSI/ITS-akcepton. Sen
+   ITS aŭ validigita INTx subteno, Bus Mastering restas malŝaltita.
+
+10. **M20-J — ataka testaro, DI kaj dokumentado**
+   - Aldonu testaparaton/provŝoforon (preferinde QEMU `edu`) por peti DMA al
+     gardpaĝo kaj al memoro de alia domajno; la provo ne rajtas ŝanĝi la
+     gardilon aŭ alian aparaton.
+   - Aldonu fault-logon kun IOMMU-unuo, SBDF, IOVA, operacia direkto kaj
+     domajno. Fault-pado devas esti limigita kaj sekura: ĝi ne faru DMA-
+     paĝtabelan dereferencon laŭ la nefidata IOVA.
+   - Aldonu QEMU-profilojn al la ekzistanta lanĉilo/DI sen malfortigi la
+     nunajn sen-IOMMU-smokajn testojn. La sen-IOMMU-profilo devas konfirmi
+     eksplicitan rifuzon de PCI Bus Mastering, ne preterlasi la kontrolon.
+   - Dokumentu subtenatajn unuojn, firmware-postulojn, fail-closed-konduton
+     kaj la neizolitan Arm VirtIO-MMIO-vojon. Produktada agordo aŭ malŝaltu
+     tiun vojon aŭ klare marku, ke ĝi ne provizas aparatan izoladon.
+
+   **Akcepto:** la QEMU-ataka provo ricevas raportitan IOMMU-faulton pro la
+   malpermesita DMA, la gardilo kaj fremda memoro restas bit-post-bite
+   senŝanĝaj, kaj la kerno/alia procezo daŭre funkcias. Ripetu almenaŭ 1 000
+   map-/DMA-/malmap-ciklojn sen kadro-liko, duobla liberigo aŭ malĝusta
+   IOVA-reuzo. La DI-matrico devas aparte ruli:
+   - x86-64 `q35` + Intel VT-d;
+   - x86-64 `q35` + AMD-Vi;
+   - x86-64 sen IOMMU, kie PCI Bus Mastering restas malŝaltita;
+   - la ekzistantajn x86 BIOS/UEFI kaj Arm `Image`/UEFI-bazajn testojn, por
+     pruvi, ke la novaj ACPI/FDT/IOMMU-padoj ne rompis la praŝarĝajn vojojn.
+   - Arm `virt` + SMMUv3 + PCIe `virtio-blk` + `ACCESS_PLATFORM`; la baza
+     MMIO-vojo estas aparta kaj devas esti rifuzita aŭ klare deklarita
+     neizolita en la sekureca profilo.
+   `fmt`, Clippy, host-testoj, Miri, Kani kaj la tuta QEMU-matrico estas verdaj.
+
+#### Evitendaj eraroj kaj sekurecaj reguloj
+
+- **Neniu pastra defaŭlto.** QEMU Intel-IOMMU havas pastrajn opciojn; testoj
+  devas malŝalti ilin (`pt=off`) kaj ligi la aparaton al traduka domajno.
+  Kontrolu ankaŭ la defaŭltan root-bus-bypass-agordon; nur aldoni la IOMMU-
+  aparaton al QEMU ne pruvas, ke DMA estas izolita.
+- **Ne konfuzu CPU-adreson kun IOVA.** Aparataj priskribiloj enhavu la IOVA
+  redonitan de la DMA-mapilo. Identeca mapo de CPU aŭ la fizika adreso de
+  `Kadro` ne estas akceptebla anstataŭaĵo.
+- **Neniu Bus Mastering antaŭ izolo.** Agordi PCI Command Register antaŭ ol
+  domajno kaj mapoj estas pretaj kreas malferman DMA-fenestron dum starto.
+- **Neniu liberigo dum DMA.** Unue malŝaltu/elĉerpu la vicon, atendu la
+  kompletigon, malmapu kaj malvalidigu IOTLB-on, poste liberigu la kadrojn.
+- **Kontrolu firmware-datumojn kiel nefidatajn.** ACPI-adresoj, tabel-longo,
+  SBDF-skuopoj kaj register capabilities ne estas aŭtomate validaj nur ĉar
+  ili venas de firmware.
+- **Neniu kaŝita arm64-aserto.** La nuna MMIO-virtio sur `arm64` ankoraŭ DMA-
+  atingas memoron sen SMMUv3. M20-lanĉa mesaĝo kaj dokumentaro devas diri tion
+  eksplicite.
+- **Ne nomu parser-teston aparata pruvo.** Gastigaj unuotestoj pruvas
+  analizadon; ili ne pruvas paĝtabelojn, IOTLB-invalidigon, Bus Mastering aŭ
+  realan IOMMU-faulton.
+
+**Ĝenerala kompletigkriterio.** M20 estas plenumita nur kiam M20-A ĝis M20-J
+estas akceptitaj por Intel VT-d, AMD-Vi kaj Arm SMMUv3; PCI `virtio-blk`
+uzas nur DMA-mapilon kaj validigitan domajnon sur ambaŭ arkitekturoj; la
+negativaj DMA/MSI-provoj ne povas atingi fremdan memoron aŭ vektoron; aparatoj
+sen traduko restas sen Bus Mastering; kaj la deviga DI estas verda. La akcepto
+ne kovras la nunan Arm VirtIO-MMIO-vojon krom se ĝi estas malŝaltita aŭ havas
+apartan pruvitan SMMU-mapon. Neniu dokumento aŭ eldono rajtas aserti pli vastan
+aparatan izoladon ol la efektive provita aparato/transporto/firmvara kombinaĵo.
+
+#### M20-A — efektivigita (0.10.0)
+
+**Kontrakto.** [`APARATA-IZOLADO.md`](APARATA-IZOLADO.md) fiksas la
+minacmodelon, la komunan `Iommu`-interfacon, la SBDF/domajnan posedmodelon kaj
+la fail-closed-statojn `nefidata`, `izolita`, `aktiva` kaj `malŝaltita` kun la
+transiroj por detekto, mapado, eraro, retiriĝo kaj IOMMU-foresto. La interfaco
+ne ricevas uzantajn fizikajn adresojn; `mapigi` akceptas nur IOVA-ojn kaj
+kernajn kadrojn. La arkitektura limo restas fiksita: VT-d aŭ AMD-Vi por
+`x86_64`-PCI, SMMUv3 por `arm64`-PCI, kaj VirtIO-MMIO eksplicite neizolita.
+
+**Efektivigo.** `kernologiko::aparata_izolado` enhavas la purajn tipojn
+(`Sbdf`, `DomajnoId`, `Iova`, `MapoPermesoj`, `Misfunkcio`, `Unuo`), la
+`Iommu`-interfacon kaj la stato-maŝinon `Aparato`; `busa_regado()` deriviĝas
+nur el la stato, do aparta flago ne povas ŝalti ĝin. La kerno mem ankoraŭ ne
+uzas la modulon; la unua produktiva konsumanto venas en M20-E.
+
+**Testoj.** Dek novaj gastigantaj unuotestoj (93 entute) pruvas, ke nekonata
+aparato restas `nefidata` kaj sen busa regado, ke nur `izolita`/`aktiva`
+rajtas ĝin, kaj ke ĉiu erara aŭ nekonata stato — detekta aŭ mapada eraro,
+retiriĝo, IOMMU-foresto, malfrua `starti`, refoja izolo — lasas ĝin
+malŝaltita. Pliaj testoj kovras la SBDF-kampojn, la requester-ID-valoron kaj
+la IOVA-aliniiĝon. Ĉi tiuj testoj ne pruvas aparatan konduton; tion faros la
+fazoj B–J.
+
+**Lokaj rezultoj (2026-12-01, versio 0.10.0).** `just kontroli` finiĝis sen
+eraro: 93 host-testoj, `fmt`, la tri `clippy`-vokoj, la versia kaj dokumentara
+kontroloj (20 sistemvokoj, 52 pruvoj) kaj `cargo build --workspace --release`.
+La du ISO-oj konstruitaj el la laborarbo praŝarĝiĝis per
+`tools/kontroli-qemu.sh`: ambaŭ presis
+`[MiKerno] Saluton, mi estas MiKerno v0.10.0!`, atingis
+`Ligo 0.1 — objekta ŝelo de Horizonto · ABI 2` kaj finis per
+`[kerno] fina stato: 7 mortintaj, 0 pretaj, 0 blokitaj` (1028 tikoj sur
+`x86_64`, 1020 sur `arm64`), sen `MALBONE`.
+
+---
+
+### M21 — SMP, afineco kaj IPI (post 1.0)
+
+**Celo.** Transformi la nunan unuprocesoran kernon en kernon, kiu sekure
+ekfunkciigas kaj uzas plurajn procesorojn samtempe. Ĉiu nova vojo devas
+konservi la izoladon de procezoj kaj la ekzistantajn ABI-ojn sur `x86_64` kaj
+`arm64`.
+
+**Limo.** La deviga minimumo estas du aktivaj procesoroj sur ambaŭ arkitekturoj.
+La statikaj limoj de fadenoj, procezoj kaj kapabloj povas resti en M21, sed ilia
+alirego devas esti SMP-sekura kaj plena tabelo devas redoni la ekzistantan
+eraron, ne korupti staton. NUMA, varma aldono/forigo de CPU, dinamika
+balancado, `fork`, IOMMU kaj aparato-specifa DMA-izolado ne estas parto de M21.
+M20 restas aparta.
+
+#### Fazoj de efektivigo
+
+1. **M21-A — kontrakto kaj inventaro**
+   - Difinu stabilan kernan CPU-identigilon, aparatan identigilon, statojn
+     `ŝaltita`/`reta`/`haltigita`, maksimuman nombron kaj la konduton kiam la
+     maŝino petas pli da CPU-oj ol la kerno subtenas.
+   - Inventaru ĉiun tutmondan `Kunhavigita<T>`, `static mut`, aparatan vicon,
+     planistan tabelon kaj memor-strukturon. Por ĉiu registru la posedanton,
+     la ŝlosilon kaj ĉu la aliro povas okazi en interrompa kunteksto.
+   - Fiksu ŝlos-ordon kaj la regulojn pri interrompoj, atomaĵoj, blokado kaj
+     kuntekstŝanĝo antaŭ ol lanĉi AP-ojn.
+
+2. **M21-B — po-CPU stato kaj startigo**
+   - Aldonu po-CPU-datumojn: CPU-ID, stato, nuna fadeno/procezo, ripoza fadeno,
+     kernaj kaj interrompaj stakoj, temporizilo kaj statistiko.
+   - `x86_64`: malkovru CPU-ID-ojn per la firmvara topologio (ACPI MADT kiam
+     disponebla); startigu AP-ojn per la loka APIC kaj dediĉita starta
+     trampolino. Ĉiu AP starigu sian GDT/TSS, stakon, lokan APIC-on kaj
+     temporizilon antaŭ ol ĝi eniras la planiston.
+   - `arm64`: startigu sekundarajn CPU-ojn per PSCI `CPU_ON`; starigu po-CPU
+     stakon, GIC-procesoran interfacon kaj ĝeneralan temporizilon antaŭ ol
+     ebligi interrompojn.
+   - Startigu AP-ojn nur post kiam la kernaj adres-spacoj, alokilo, ŝlosoj kaj
+     po-CPU-datumoj estas pretaj. Komence la AP-oj restu en ripoza buklo; ne
+     ebligu uzantajn procezojn antaŭ M21-D.
+
+3. **M21-C — SMP-sekuraj ŝlosoj kaj tutmonda stato**
+   - Anstataŭigu la unuprocesoran sekurecan argumenton de
+     `Kunhavigita<T>` per eksplicita ŝlosila abstraktaĵo. La minimuma
+     ŝloso estas akir-/liber-atoma spinŝloso kun `Acquire`/`Release` memordoj
+     kaj gardilo, kiu konservas kaj restarigas la antaŭan interrompan staton.
+   - Malŝaltu lokajn interrompojn antaŭ ol provi akiri ŝloson, kiun interrompa
+     traktilo povas uzi; restarigu ilin nur post liberigo. La ŝlosilo mem
+     protektas kontraŭ alia CPU — interromp-malŝalto sola ne plu estas
+     sekureca mekanismo.
+   - Migrigu la kadro-alokilon, paĝtabelojn, procesan kaj kapablan tabelojn,
+     finpunktojn, planistan staton, interrompajn traktilojn, konservadon,
+     ekranon kaj kernajn elirbufrojn. Ĉiu aliro devas iri tra la sama
+     eksplicita ŝlosilo aŭ esti nedisputeble CPU-loka/atomika.
+   - Dokumentu ŝlos-ordon; ŝlosu kaj liberigu mallonge. Neniu kerno rajtas
+     dormi, blokiĝi, cedi, ŝanĝi kuntekston aŭ atendi alian CPU-on dum ĝi
+     tenas ŝloson. Neniu IPI-traktilo rajtas akiri ŝloson, kiun la sendinta CPU
+     povas teni atendante la IPI-konfirmon.
+
+4. **M21-D — IPI, TLB kaj planado**
+   - Aldonu arkitekturajn IPI-operaciojn por almenaŭ: peti replanadon, veki
+     CPU-on, nuligi TLB-erojn en alia CPU kaj haltigi ĉiujn CPU-ojn dum fatala
+     kerna paniko.
+   - Ĉiu adresspaco spuru la CPU-ojn, kiuj povas ruli ĝin. Paĝmapa ŝanĝo,
+     `exec`, malmapo aŭ detruo devas nuligi la koncernajn TLB-erojn loke kaj
+     malproksime. Ne liberigu kadron aŭ reuzu la adresspacon ĝis ĉiuj trafitaj
+     CPU-oj konfirmis la nuligon.
+   - La planisto konservu apartan nunan fadenon kaj ripozan fadenon por ĉiu
+     CPU. Unue simpla tutmonda preta vico sub ŝloso estas akceptebla; ĉiu
+     fadeno tamen devas esti elektita maksimume de unu CPU samtempe.
+   - Efektivigu afinecon: fiksita fadeno ruliĝas nur sur permesita CPU; ŝanĝo
+     de afineco ne rajtas migri fadenon dum ĝi ankoraŭ ruliĝas. La temporizilo
+     de ĉiu CPU rajtas peti lokan aŭ foran replanadon sen korupti la vicon.
+     Po-CPU-veturaj kaj plenumtikaj nombroj ne estu ĝisdatigataj kvazaŭ ili
+     estus unu sola nuna CPU.
+
+5. **M21-E — interrompoj, aparatoj kaj fiaskoj**
+   - Difinu, kiuj interrompoj estas lokaj kaj kiuj komunaj. Aparat-vicoj kaj
+     kompletigaj sciigoj, inkluzive de la ekzistanta `virtio-blk`-vojo, devas
+     esti ŝlositaj aŭ posedataj de unu CPU laŭ eksplicita protokolo.
+   - La uzanta proceza escepto mortigu nur la kulpan procezon. Kerna paniko
+     elsendu haltigan IPI kaj atendu limigitan tempon; ne atendu senfine
+     CPU-on, kiu jam paneis.
+   - Seria kaj frambufa eligo ne rajtas interplekti nek reenirigi ŝlositan
+     interrompan traktilon. Preferu mallongajn per-CPU-bufrojn kaj kunfanditan
+     eligon en ripoza kunteksto.
+
+#### Evitendaj eraroj kaj sekurecaj reguloj
+
+- **Ne** traktu `cli`/`DAIF`-maskadon kiel inter-CPU-ŝloson. Ĝi maskas nur la
+  lokan CPU-on.
+- **Ne** startigu sekundaran CPU-on antaŭ ol ĝiaj stakoj, po-CPU-datumoj,
+  paĝtabeloj kaj ŝlosoj estas validaj; AP ne rajtas uzi nekomencigitan
+  tutmondan staton.
+- **Ne** atendu IPI-konfirmon tenante ŝloson, kiun la IPI-traktilo bezonas.
+  Tio estas rekte mem-blokada deadlock.
+- **Ne** liberigu paĝkadron tuj post `invlpg`/loka `TLBI`; unue atendu la
+  konfirmojn de ĉiuj CPU-oj, kiuj povis konservi la mapon.
+- **Ne** permesu samtempan planadon de unu fadeno, duoblan forigon de sama
+  preta-vica ero aŭ duoblan liberigon de sama kadro. Ĉiu statoŝanĝo devas havi
+  klaran posedanton kaj atoman transiron.
+- **Ne** tenu tutmondan ŝloson dum kopiado de uzantmemoro, aparato-I/O,
+  blokado aŭ longa eligo. Kontrolu montrilojn kaj preparu datumojn ekster la
+  kritika sekcio kiam tio estas sekura.
+- **Ne** kaŝu nesubtenatan CPU-topologion per silenta redukto aŭ falsa
+  sukcesa mesaĝo. Raportu la nombron de detektitaj, subtenataj kaj aktivigitaj
+  CPU-oj.
+- Kani povas pruvi limigitajn stat-transirojn kaj tabel-invariantojn; ĝi ne
+  anstataŭas QEMU-teston de realaj samtempaj CPU-oj, IPI-oj aŭ TLB-konfirmoj.
+
+#### Striktaj akceptkriterioj
+
+Ĉiuj kriterioj estas devigaj por M21:
+
+1. **Du arkitekturoj.** QEMU startas kun almenaŭ du CPU-oj en `x86_64` kaj
+   `arm64`. La kerno raportas detektitajn, subtenatajn kaj aktivajn CPU-ojn;
+   la atendata nombro estas aktiva, la CPU-ID-oj estas unikaj, kaj nekonata aŭ
+   tro granda topologio malsukcesas eksplicite.
+2. **Ĉiu CPU efektive laboras.** Fadenoj fiksitaj al CPU 0 kaj CPU 1 ambaŭ
+   progresas; po-CPU-tikoj kreskas ĉe ambaŭ. La provo kontrolas la aparatan
+   CPU-ID-on dum rulado, ne nur la nombron de planistaj elektoj.
+3. **Neniu duobla rulado.** La sama fadeno neniam estas `Kuranta` sur du
+   CPU-oj. Afinecaj provoj konfirmas, ke ĝi neniam ruliĝas ekster sia aro;
+   ŝanĝo de afineco dum rulado efikas nur post sekura replanado.
+4. **Ŝlosila streĉprovo.** Almenaŭ du fadenoj sur apartaj CPU-oj faras po
+   100 000 pliigojn de komuna ŝlosita nombrilo. La fina valoro estas ekzakte
+   200 000; neniu deadlock aŭ perdita laboro okazas en 100 ripetoj.
+5. **IPI.** Replanada, vekiga kaj haltiga IPI atingas la celan CPU-on kaj
+   ricevas konfirmon. La testoj havas limdaton de 1 sekundo da QEMU-gastotempo;
+   perdita aŭ malfrua IPI malsukcesigas la teston, ne estas ignorata.
+6. **TLB-forigo.** CPU 1 legas mapitan paĝon; CPU 0 ŝanĝas aŭ forigas la mapon.
+   Post la konfirmo de fora TLB-nuligo, CPU 1 ne povas legi la malnovan
+   kadron. La kadro ne estas reuzata antaŭ la konfirmo; ripetu tion almenaŭ
+   1 000 fojojn en ambaŭ arkitekturoj.
+7. **Memora kaj proceza purigo.** Ripetu kreadon, mapadon, revokon kaj
+   detruon de procezoj almenaŭ 1 000 fojojn samtempe sur ambaŭ CPU-oj.
+   Neniu kadro aŭ kapablo estas duoble liberigita; post fino la liberaj
+   kadroj egalas al la antaŭa nombro, escepte de eksplicite konstantaj
+   rezervoj.
+8. **Fiaska izolado.** Ring 3-escepto mortigas nur la kulpan procezon kaj
+   liberigas ĝiajn rimedojn. Fatala Ring 0-provo haltigas la aliajn CPU-ojn
+   aŭ raportas limtempan fiaskon; neniu kerno daŭre uzas koruptitan staton.
+9. **Pordego.** Formato, Clippy, host-testoj, Miri, Kani kaj la plena QEMU-
+   matrico estas verdaj. Ĉiu pruvo ligas konkretan SMP-invarianto al sia
+   testnomo; unuopa starto sur unu CPU ne sufiĉas por marki M21 plenumita.
+
+**Rilato al M22.** ABI 3-kontrakto kaj uzantspacaj strukturoj povas esti
+preparataj paralele. Tamen la efektivigo de K1/K2, kiu mapas, malmapas aŭ
+liberigas kadrojn uzeblajn de pluraj CPU-oj, ne rajtas esti akceptita antaŭ
+M21-C kaj la TLB-konfirma vojo el M21-D. Ĝis tiam la kerno devas aŭ konservi
+eksplicitan unu-CPU-limon por tiuj adresspacoj aŭ rifuzi la operacion; silenta
+SMP-ne-sekura sukcesvojo ne estas permesata.
 
 ---
 
@@ -3012,6 +3477,7 @@ mejloŝtono venas post 1.0, ĉar ĝi dependas de la PCI/aparata tavolo el M17.
 | --- | --- | --- | --- |
 | Alta | Neniu `fork`; `SYS_LANĜI` kaj `SYS_EXEC` kovras la dinamikan lanĉon | Ne eblas kopii adresan spacon | Post 1.0 |
 | Alta | Ring 3-esceptoj ekster `#PF`, `#GP`, `#DE`, `#OF` kaj `#UD` haltigas la sistemon | Ne rekaptebla eraro por la ceteraj vektoroj | Post 1.0 |
+| Alta | `Kunhavigita<T>` kaj la kernaj tabeloj dependas de unuprocesora aliro; APIC/GIC, planisto kaj TLB ne havas SMP-kontrakton | Samtempaj CPU-oj povas korupti staton, duoble liberigi kadrojn aŭ uzi malnovajn mapojn | M21-A–E: po-CPU-stato, IRQ-sekuraj spinŝlosoj, IPI, fora TLB-konfirmo kaj QEMU-streĉprovoj sur ambaŭ arkoj |
 | Malalta | Dokumentoj kaj `Cargo.toml` povas malkongrui | Konfuzaj eldonoj | `tools/versio.sh --kontroli` en `just kontroli` |
 | Meza | Neniu ĝenerala `mmap`; la uzanta kupo nur pligrandiĝas per `SYS_BRK` | Neniu mapado de dosieroj aŭ malmapado | Post 1.0 |
 | Meza | Neniu IOMMU | Aparata DMA ne estas izolita | M20 |
