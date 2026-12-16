@@ -18,6 +18,10 @@ unsafe extern "C" {
 pub struct Kadro(u64);
 
 impl Kadro {
+    pub const fn el_indekso(indekso: u64) -> Self {
+        Self(indekso)
+    }
+
     pub const fn adreso(&self) -> u64 {
         self.0 * KADRA_GRANDO
     }

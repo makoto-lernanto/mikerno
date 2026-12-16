@@ -194,6 +194,53 @@ impl PaĝaTablo for ArmAdresaSpaco {
         Ok(())
     }
 
+    fn malmapi_uzantan_intervalon(
+        &mut self,
+        komenco: VirtuaAdreso,
+        longo: usize,
+        _alokilo: &mut KadraAlokilo,
+    ) -> Result<(), PaĝaEraro> {
+        if !komenco.adreso().is_multiple_of(KADRA_GRANDO)
+            || !longo.is_multiple_of(KADRA_GRANDO as usize)
+        {
+            return Err(PaĝaEraro::NevalidaAdreso);
+        }
+        kernologiko::adreso::kontroli_fenestron(komenco.adreso(), longo)?;
+        let fino = komenco.adreso() + longo as u64;
+        let mut va = komenco.adreso();
+        while va < fino {
+            let l0 = self.radiko as *mut u64;
+            let e0 = ero_adreso(l0, paĝa_indekso(va, 3));
+            if legi_eron(e0) & TABELO == TABELO {
+                let l1 = (legi_eron(e0) & ADRESA_MASKO) as *mut u64;
+                let e1 = ero_adreso(l1, paĝa_indekso(va, 2));
+                if legi_eron(e1) & TABELO == TABELO {
+                    let l2 = (legi_eron(e1) & ADRESA_MASKO) as *mut u64;
+                    let e2 = ero_adreso(l2, paĝa_indekso(va, 1));
+                    if legi_eron(e2) & TABELO == TABELO {
+                        let l3 = (legi_eron(e2) & ADRESA_MASKO) as *mut u64;
+                        let folio = ero_adreso(l3, paĝa_indekso(va, 0));
+                        if legi_eron(folio) & 1 != 0 {
+                            skribi_eron(folio, 0);
+                            unsafe {
+                                asm!(
+                                    "dsb ishst",
+                                    "tlbi vaae1is, {}",
+                                    "dsb ish",
+                                    "isb",
+                                    in(reg) va >> 12,
+                                    options(nostack)
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            va += KADRA_GRANDO;
+        }
+        Ok(())
+    }
+
     fn traduki(&self, virtuala: VirtuaAdreso) -> Option<FizikaAdreso> {
         let va = virtuala.adreso();
         let l0 = self.radiko as *const u64;

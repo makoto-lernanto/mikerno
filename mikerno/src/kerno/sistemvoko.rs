@@ -9,15 +9,20 @@ use core::mem::size_of;
 
 use libmikerno::registro::{Dosierero, MAKS_REGISTROJ, ProcezoRekordo};
 use libmikerno::syscall::{
-    SYS_BRK, SYS_CEDI, SYS_DONI, SYS_DORMI, SYS_ENIGI, SYS_EXEC, SYS_FERMI, SYS_FINI,
-    SYS_KREI_FINPUNKTON, SYS_LANĜI, SYS_LEGI, SYS_LISTI, SYS_MORTIGI, SYS_PROCEZOJ, SYS_REVOKI,
-    SYS_RICEVI, SYS_RICEVI_TEMPO, SYS_SENDI, SYS_SENDI_TEMPO, SYS_SKRIBI,
+    SYS_BRK, SYS_CEDI, SYS_DONI, SYS_DORMI, SYS_ENIGI, SYS_EXEC, SYS_FERMI, SYS_FINI, SYS_FRAMBUF,
+    SYS_KREI_FINPUNKTON, SYS_KREI_KUNHAVAN, SYS_LANĜI, SYS_LEGI, SYS_LISTI, SYS_MALMAPI,
+    SYS_MAPI_KUNHAVAN, SYS_MORTIGI, SYS_PROCEZOJ, SYS_RESURSOJ, SYS_REVOKI, SYS_RICEVI,
+    SYS_RICEVI_TEMPO, SYS_SENDI, SYS_SENDI_TEMPO, SYS_SKRIBI,
 };
 use libmikerno::{Mesago, Permesoj, Tenilo};
 
+use crate::kerno::kunhava;
 use crate::konservado::snds;
 use crate::kunhavigita::Kunhavigita;
+use crate::memoro::KADRA_GRANDO;
+use crate::memoro::virtuala::{FizikaAdreso, PaĝaPermesoj, VirtuaAdreso};
 use crate::memoro::virtuala::{PaĝaTablo, UZANTA_STAKO_GRANDE, UZANTA_STAKO_SUPRO};
+use libmikerno::{FrambufaInformo, KunhavaMapo, ResursaRekordo};
 
 use super::procezo::MAKSAJ_PROCEZOJ;
 use super::{ik, planisto};
@@ -38,6 +43,8 @@ pub const FINPUNKTO_REVOKITA: u64 = (-32i64) as u64;
 pub const NEPERMITITA: u64 = (-13i64) as u64;
 /// `-17`: la dosiero aŭ procezo ne troviĝas.
 pub const NE_TROVITA: u64 = (-17i64) as u64;
+/// `-12`: neniuj kontiguaj kadroj aŭ paĝtabelaj kadroj.
+pub const NENIU_MEMORO: u64 = (-12i64) as u64;
 
 const _: () = {
     assert!(NEVALIDA_TENILO == libmikerno::syscall::NEVALIDA_TENILO as u64);
@@ -72,6 +79,8 @@ static PROCEZOJ_BUFRO: Kunhavigita<[ProcezoRekordo; MAKS_REGISTROJ]> =
 /// La plej granda dosiero, kiun `SYS_LEGI` transdonas en unu voko.
 const MAKS_LEGO: usize = 4096;
 static LEGA_BUFRO: Kunhavigita<[u8; MAKS_LEGO]> = Kunhavigita::nova([0; MAKS_LEGO]);
+static RESURSOJ_BUFRO: Kunhavigita<[ResursaRekordo; MAKSAJ_PROCEZOJ]> =
+    Kunhavigita::nova([const { ResursaRekordo::nova() }; MAKSAJ_PROCEZOJ]);
 
 /// Efektivigu unu sistemvokon.
 ///
@@ -100,8 +109,230 @@ pub fn voki(numero: usize, a0: u64, a1: u64, a2: u64, a3: u64, el_ring3: bool) -
         SYS_PROCEZOJ => procezoj(a0, a1, el_ring3),
         SYS_MORTIGI => mortigi(a0, el_ring3),
         SYS_LANĜI => lanĉi(a0, a1, el_ring3),
+        SYS_KREI_KUNHAVAN => krei_kunhavon(a0, a1, el_ring3),
+        SYS_MAPI_KUNHAVAN => mapi_kunhavon(a0, a1, a2, el_ring3),
+        SYS_MALMAPI => malmapi(a0, a1, a2, a3, el_ring3),
+        SYS_FRAMBUF => frambuf(a0, a1, a2, a3, el_ring3),
+        SYS_RESURSOJ => resursoj(a0, a1, el_ring3),
         _ => NEKONATA_VOKO,
     }
+}
+
+fn krei_kunhavon(grando: u64, permesoj: u64, el_ring3: bool) -> u64 {
+    if !el_ring3 {
+        return MALĜUSTA_ARG;
+    }
+    if permesoj != Permesoj::LEGA.bitoj() as u64 && permesoj != Permesoj::KUNHAVAJ.bitoj() as u64 {
+        return MALĜUSTA_ARG;
+    }
+    let Ok(grando) = usize::try_from(grando) else {
+        return MALĜUSTA_ARG;
+    };
+    let posedanto = planisto::nuna_procezo();
+    let objekto = match kunhava::krei(grando, posedanto, super::kadra_alokilo()) {
+        Ok(objekto) => objekto,
+        Err(eraro) => return eraro as u64,
+    };
+    let Some(permesoj) = el_permesoj(permesoj) else {
+        return MALĜUSTA_ARG;
+    };
+    match ik::instalu_objekton(posedanto, 1, objekto, permesoj) {
+        Ok(tenilo) => tenilo.nombro() as u64,
+        Err(_) => {
+            kunhava::forigu_objekton(objekto, super::kadra_alokilo());
+            TABELO_PLENA
+        }
+    }
+}
+
+fn mapi_kunhavon(tenilo: u64, permesoj: u64, eligo: u64, el_ring3: bool) -> u64 {
+    if !el_ring3 || eligo == 0 {
+        return MALĜUSTA_ARG;
+    }
+    let Some(permesoj) = el_permesoj(permesoj) else {
+        return MALĜUSTA_ARG;
+    };
+    let Some(tenilo) = el_tenilo(tenilo) else {
+        return NEVALIDA_TENILO;
+    };
+    let posedanto = planisto::nuna_procezo();
+    let Ok((objekto_id, fontaj)) = ik::objekta_kapablo(posedanto, tenilo, kunhava::TIPO_KUNHAVA)
+    else {
+        return NEVALIDA_TENILO;
+    };
+    if permesoj.bitoj() & !fontaj.bitoj() != 0
+        || permesoj.bitoj() == 0
+        || permesoj.bitoj() == Permesoj::SKRIBA.bitoj()
+    {
+        return NEPERMITITA;
+    }
+    let Some(objekto) = kunhava::objekto(objekto_id) else {
+        return NEVALIDA_TENILO;
+    };
+    if !kontroli_regionon(eligo, size_of::<KunhavaMapo>(), true, el_ring3) {
+        return MALĜUSTA_ARG;
+    }
+    let (fendo, bazo) = match kunhava::rezervi_mapadon(posedanto, objekto_id, tenilo) {
+        Ok(rezulto) => rezulto,
+        Err(eraro) => return eraro as u64,
+    };
+    let paĝoj = objekto.logika_grando().div_ceil(KADRA_GRANDO as usize);
+    let Some(fizika) = objekto.fizika_bazo() else {
+        kunhava::nuligi_mapadon(fendo);
+        return NENIU_MEMORO;
+    };
+    let perm = if permesoj.posedas(Permesoj::SKRIBA) {
+        PaĝaPermesoj::UZANTA_DATUMOJ
+    } else {
+        PaĝaPermesoj::UZANTA_LEGA
+    };
+    let Some(procezo) = super::procezo::akiri(posedanto) else {
+        return MALĜUSTA_ARG;
+    };
+    for indekso in 0..paĝoj {
+        let virtuala = VirtuaAdreso::nova(bazo + indekso as u64 * KADRA_GRANDO);
+        let fizika = FizikaAdreso::nova(fizika + indekso as u64 * KADRA_GRANDO);
+        if procezo
+            .spaco()
+            .mapigi(virtuala, fizika, perm, super::kadra_alokilo())
+            .is_err()
+        {
+            let _ = procezo.spaco().malmapi_uzantan_intervalon(
+                VirtuaAdreso::nova(bazo),
+                indekso * KADRA_GRANDO as usize,
+                super::kadra_alokilo(),
+            );
+            kunhava::nuligi_mapadon(fendo);
+            return NE_TROVITA;
+        }
+    }
+    let mapo = KunhavaMapo {
+        bazo,
+        grando: (paĝoj * KADRA_GRANDO as usize) as u64,
+    };
+    // SAFETY: eligo validiĝis kiel skribebla uzanta regiono.
+    unsafe {
+        core::ptr::write(eligo as *mut KunhavaMapo, mapo);
+    }
+    0
+}
+
+fn malmapi(tenilo: u64, rsi: u64, rdx: u64, r10: u64, el_ring3: bool) -> u64 {
+    if !el_ring3 || rsi != 0 || rdx != 0 || r10 != 0 {
+        return MALĜUSTA_ARG;
+    }
+    let Some(tenilo) = el_tenilo(tenilo) else {
+        return NEVALIDA_TENILO;
+    };
+    let posedanto = planisto::nuna_procezo();
+    let Ok((_objekto, _)) = ik::objekta_kapablo(posedanto, tenilo, kunhava::TIPO_KUNHAVA) else {
+        return NEVALIDA_TENILO;
+    };
+    let Some((objekto, bazo, _)) = kunhava::forigu_mapadon(posedanto, tenilo) else {
+        return NE_TROVITA;
+    };
+    let Some(objekto) = kunhava::objekto(objekto) else {
+        return NEVALIDA_TENILO;
+    };
+    let paĝoj = objekto.logika_grando().div_ceil(KADRA_GRANDO as usize);
+    if let Some(procezo) = super::procezo::akiri(posedanto) {
+        let _ = procezo.spaco().malmapi_uzantan_intervalon(
+            VirtuaAdreso::nova(bazo),
+            paĝoj * KADRA_GRANDO as usize,
+            super::kadra_alokilo(),
+        );
+    }
+    0
+}
+
+fn frambuf(tenilo: u64, eligo: u64, permesoj: u64, r10: u64, el_ring3: bool) -> u64 {
+    if !el_ring3 || r10 != 0 || eligo == 0 {
+        return MALĜUSTA_ARG;
+    }
+    let Some(tenilo) = el_tenilo(tenilo) else {
+        return NEVALIDA_TENILO;
+    };
+    let Some(permesoj) = el_permesoj(permesoj) else {
+        return MALĜUSTA_ARG;
+    };
+    if permesoj != Permesoj::KUNHAVAJ {
+        return if permesoj.bitoj() == 0 {
+            MALĜUSTA_ARG
+        } else {
+            NEPERMITITA
+        };
+    }
+    if !kontroli_regionon(eligo, size_of::<FrambufaInformo>(), true, el_ring3) {
+        return MALĜUSTA_ARG;
+    }
+    let posedanto = planisto::nuna_procezo();
+    let Ok((_objekto, fontaj)) = ik::objekta_kapablo(posedanto, tenilo, kunhava::TIPO_FRAMBUFO)
+    else {
+        return NEVALIDA_TENILO;
+    };
+    if permesoj.bitoj() & !fontaj.bitoj() != 0 {
+        return NEPERMITITA;
+    }
+    match kunhava::mapi_frambufon(posedanto, super::kadra_alokilo()) {
+        Ok(informo) => {
+            // SAFETY: eligo validiĝis kiel skribebla uzanta regiono.
+            unsafe { core::ptr::write(eligo as *mut FrambufaInformo, informo) };
+            0
+        }
+        Err(eraro) => eraro as u64,
+    }
+}
+
+fn resursoj(celo: u64, grando: u64, el_ring3: bool) -> u64 {
+    if !el_ring3 || celo == 0 {
+        return MALĜUSTA_ARG;
+    }
+    let Ok(grando) = usize::try_from(grando) else {
+        return MALĜUSTA_ARG;
+    };
+    if grando < size_of::<ResursaRekordo>() {
+        return MALĜUSTA_ARG;
+    }
+    if !kontroli_regionon(celo, grando, true, el_ring3) {
+        return MALĜUSTA_ARG;
+    }
+    let nombro = grando / size_of::<ResursaRekordo>();
+    let nombro = nombro.min(MAKSAJ_PROCEZOJ);
+    let bufro = unsafe { &mut *RESURSOJ_BUFRO.akiri() };
+    let mut kopiitaj = 0usize;
+    for id in 1..MAKSAJ_PROCEZOJ {
+        if kopiitaj >= nombro {
+            break;
+        }
+        if let Some(p) = super::procezo::akiri(id as u64) {
+            bufro[kopiitaj] = ResursaRekordo {
+                pid: id as u64,
+                stato: match p.stato() {
+                    super::procezo::ProcezaEstado::Preta => 1,
+                    super::procezo::ProcezaEstado::Kuranta => 2,
+                    super::procezo::ProcezaEstado::Mortinta => 3,
+                },
+                rezervita0: [0; 7],
+                privata_bajtoj: p
+                    .bildaj_limoj()
+                    .1
+                    .saturating_sub(p.bildaj_limoj().0)
+                    .saturating_add(UZANTA_STAKO_GRANDE as u64)
+                    .saturating_add(p.kupaj_limoj().1.saturating_sub(p.kupaj_limoj().0)),
+                kunhavaj_bajtoj: kunhava::sumo_mapitaj_bajtoj(id as u64),
+                kapabloj: ik::nombri_kapablojn(id as u64),
+                finpunktoj: ik::nombri_finpunktojn(id as u64),
+            };
+            kopiitaj += 1;
+        }
+    }
+    kopii_al_uzanto(
+        celo,
+        bufro.as_ptr().cast(),
+        kopiitaj * size_of::<ResursaRekordo>(),
+        el_ring3,
+    );
+    kopiitaj as u64
 }
 
 /// `rdi` = nova kupo-limo (`0` nur demandas).

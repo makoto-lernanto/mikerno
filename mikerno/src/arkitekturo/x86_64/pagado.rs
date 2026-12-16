@@ -289,6 +289,28 @@ impl PaĝaTablo for X86AdresaSpaco {
         Ok(())
     }
 
+    fn malmapi_uzantan_intervalon(
+        &mut self,
+        komenco: VirtuaAdreso,
+        longo: usize,
+        alokilo: &mut KadraAlokilo,
+    ) -> Result<(), PaĝaEraro> {
+        if !komenco.adreso().is_multiple_of(KADRA_GRANDO)
+            || !longo.is_multiple_of(KADRA_GRANDO as usize)
+        {
+            return Err(PaĝaEraro::NevalidaAdreso);
+        }
+        kernologiko::adreso::kontroli_fenestron(komenco.adreso(), longo)?;
+        malmapigu_nivelon(
+            self.radiko(),
+            3,
+            0,
+            komenco.adreso(),
+            komenco.adreso() + longo as u64,
+            alokilo,
+        )
+    }
+
     fn kontroli_uzantan(&self, adreso: u64, longo: usize, skriba: bool) -> bool {
         if longo == 0 {
             return true;
@@ -426,6 +448,47 @@ fn fenestra_indekso(indekso: usize) -> bool {
     bazo < UZANTA_FINO && fino > UZANTA_BAZO
 }
 
+/// Malmapigu foliojn en `[komenco, fino)` sen liberigi fizikajn foliojn.
+fn malmapigu_nivelon(
+    tabelo: FizikaAdreso,
+    nivelo: u32,
+    bazo: u64,
+    komenco: u64,
+    fino: u64,
+    alokilo: &mut KadraAlokilo,
+) -> Result<(), PaĝaEraro> {
+    if fino <= komenco {
+        return Ok(());
+    }
+    let amplekso = nivela_amplekso(nivelo);
+    for indekso in 0..512 {
+        let ero_bazo = bazo + indekso as u64 * amplekso;
+        let ero_fino = ero_bazo + amplekso;
+        if ero_fino <= komenco || ero_bazo >= fino {
+            continue;
+        }
+        let valoro = ero(tabelo, indekso);
+        if valoro & PREZENTA == 0 {
+            continue;
+        }
+        if nivelo == 0 {
+            agordi_eron(tabelo, indekso, 0);
+            flushi(VirtuaAdreso::nova(ero_bazo));
+            continue;
+        }
+        if valoro & GRANDA != 0 {
+            return Err(PaĝaEraro::Konflikto);
+        }
+        let suba = FizikaAdreso::nova(valoro & ADRESO_MASKO);
+        malmapigu_nivelon(suba, nivelo - 1, ero_bazo, komenco, fino, alokilo)?;
+        if ĉu_malplena(suba) {
+            agordi_eron(tabelo, indekso, 0);
+            alokilo.liberigi(Kadro::el_adreso(suba.adreso()));
+        }
+    }
+    Ok(())
+}
+
 /// Liberigu ĉiujn foliojn en `[komenco, fino)` kaj la paĝtabelojn, kiuj restas
 /// malplenaj poste. Nur la donita intervalo estas tuŝata, do kernaj mapoj en
 /// la sama radika tabelo restas sendifektaj.
@@ -438,6 +501,7 @@ fn liberigi_intervalon(
     if fino <= komenco {
         return Ok(());
     }
+
     liberigi_nivelon(radiko, 3, 0, komenco, fino, alokilo)
 }
 

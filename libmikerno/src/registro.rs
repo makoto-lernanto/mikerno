@@ -60,6 +60,78 @@ pub struct ProcezoRekordo {
     pub nomo: [u8; NOMA_LONGO],
 }
 
+/// Virtuala mapado de kunhava memorobjekto.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct KunhavaMapo {
+    /// Virtuala, paĝ-aliniiĝinta mapada bazo.
+    pub bazo: u64,
+    /// Mapada longo, oblo de 4 KiB.
+    pub grando: u64,
+}
+
+impl KunhavaMapo {
+    pub const fn nova() -> Self {
+        Self { bazo: 0, grando: 0 }
+    }
+}
+
+/// Geometrio kaj virtuala bazo de la frambufo.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct FrambufaInformo {
+    pub bazo: u64,
+    pub larĝo: u32,
+    pub alto: u32,
+    pub paŝo: u32,
+    pub bitoj_po_pikselo: u8,
+    pub ruĝa: u8,
+    pub verda: u8,
+    pub blua: u8,
+}
+
+impl FrambufaInformo {
+    pub const fn nova() -> Self {
+        Self {
+            bazo: 0,
+            larĝo: 0,
+            alto: 0,
+            paŝo: 0,
+            bitoj_po_pikselo: 0,
+            ruĝa: 0,
+            verda: 0,
+            blua: 0,
+        }
+    }
+}
+
+/// Memoraj kaj objektaj resursoj de unu procezo.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ResursaRekordo {
+    pub pid: u64,
+    pub stato: u8,
+    pub rezervita0: [u8; 7],
+    pub privata_bajtoj: u64,
+    pub kunhavaj_bajtoj: u64,
+    pub kapabloj: u32,
+    pub finpunktoj: u32,
+}
+
+impl ResursaRekordo {
+    pub const fn nova() -> Self {
+        Self {
+            pid: 0,
+            stato: 0,
+            rezervita0: [0; 7],
+            privata_bajtoj: 0,
+            kunhavaj_bajtoj: 0,
+            kapabloj: 0,
+            finpunktoj: 0,
+        }
+    }
+}
+
 impl Dosierero {
     pub const fn nova() -> Self {
         Self {
@@ -88,4 +160,7 @@ impl ProcezoRekordo {
 const _: () = {
     assert!(core::mem::size_of::<Dosierero>() == 72);
     assert!(core::mem::size_of::<ProcezoRekordo>() == 104);
+    assert!(core::mem::size_of::<KunhavaMapo>() == 16);
+    assert!(core::mem::size_of::<FrambufaInformo>() == 24);
+    assert!(core::mem::size_of::<ResursaRekordo>() == 40);
 };

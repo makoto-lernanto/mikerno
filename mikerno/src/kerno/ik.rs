@@ -35,6 +35,7 @@ use libmikerno::Tenilo;
 use super::objekto::FadenoId;
 use super::planisto::{self, MAKSAJ_FADENOJ};
 use super::procezo::{MAKSAJ_PROCEZOJ, ProcezaId};
+use crate::memoro::virtuala::PaĝaTablo;
 
 /// La mesaĝa aranĝo, la permesoj kaj la kapabloj venas el `libmikerno`, do la
 /// kerno kaj Ring 3 uzas la saman `#[repr(C)]`-strukturon sen konverto kaj sen
@@ -43,7 +44,7 @@ pub use libmikerno::{MAKSA_MESAGA_LONGO, Mesago, Permesoj};
 
 /// La kongruo kun la komuna ABI estas fiksita je kompila tempo.
 const _: () = {
-    assert!(libmikerno::ABI_VERSIO == 2);
+    assert!(libmikerno::ABI_VERSIO == 3);
     assert!(core::mem::size_of::<Mesago>() == 96);
     assert!(core::mem::align_of::<Mesago>() == 8);
     assert!(core::mem::offset_of!(Mesago, tipo) == 0);
@@ -55,10 +56,10 @@ const _: () = {
 /// La mesaĝvica kapacito kaj la FIFO loĝas en `kernologiko`, kie ili
 /// testeĝas sur la gastiganto.
 pub use kernologiko::mesagujo::{Ero, MAKSAJ_MESAGOJ, Mesagujo};
-/// La finpunkta tabelo kaj la kapablotabelo havas po 16 fendojn; `Tenilo`
-/// povas adresi nur `0..=15`.
+/// La finpunkta tabelo havas po 16 fendojn; la kapablotabelo havas po 128
+/// fendojn, kiel postulas ABI 3.
 pub const MAKSAJ_FINPUNKTOJ: usize = 16;
-pub const MAKSAJ_KAPABLOJ: usize = 16;
+pub const MAKSAJ_KAPABLOJ: usize = 128;
 
 /// La identigilo, kiun `Mesago.ricevonto` portas: la defaŭltaj finpunktoj
 /// uzas la fadenan identigilon (`1..=8`), la eksplicitaj ekde `16`.
@@ -428,6 +429,8 @@ struct KapabloEniro {
     permesoj: Permesoj,
     finpunkto: u8,
     fp_generacio: u32,
+    objekto_tipo: u8,
+    objekto_id: u8,
     uzata: bool,
 }
 
@@ -438,6 +441,8 @@ impl KapabloEniro {
             permesoj: Permesoj::NENIU,
             finpunkto: 0,
             fp_generacio: 0,
+            objekto_tipo: 0,
+            objekto_id: 0,
             uzata: false,
         }
     }
@@ -480,6 +485,31 @@ impl Kapablotabelo {
             permesoj,
             finpunkto,
             fp_generacio,
+            objekto_tipo: 0,
+            objekto_id: 0,
+            uzata: true,
+        };
+        Some(tenilo)
+    }
+
+    fn instalu_objekton(
+        &mut self,
+        fendo: usize,
+        objekto_tipo: u8,
+        objekto_id: u8,
+        permesoj: Permesoj,
+    ) -> Option<Tenilo> {
+        if fendo >= MAKSAJ_KAPABLOJ || self.eroj[fendo].uzata {
+            return None;
+        }
+        let tenilo = Tenilo::nova(fendo as u8, self.generacioj[fendo])?;
+        self.eroj[fendo] = KapabloEniro {
+            tenilo,
+            permesoj,
+            finpunkto: 0,
+            fp_generacio: 0,
+            objekto_tipo,
+            objekto_id,
             uzata: true,
         };
         Some(tenilo)
@@ -906,6 +936,50 @@ pub fn krei_finpunkton(procezo: ProcezaId, permesoj: Permesoj) -> Result<Tenilo,
     Ok(tenilo)
 }
 
+/// Instalu kunhavan aŭ frambufan objektkapablon en fendan tabelon.
+pub fn instalu_objekton(
+    procezo: ProcezaId,
+    objekta_tipo: u8,
+    objekta_id: u8,
+    permesoj: Permesoj,
+) -> Result<Tenilo, IkEraro> {
+    let _gardo = InterrompaGardo::nova();
+    let tabelo = kapabloj(procezo).ok_or(IkEraro::TabeloPlena)?;
+    let fendo = tabelo.unua_libera().ok_or(IkEraro::TabeloPlena)?;
+    tabelo
+        .instalu_objekton(fendo, objekta_tipo, objekta_id, permesoj)
+        .ok_or(IkEraro::TabeloPlena)
+}
+
+pub fn instalu_objekton_en(
+    procezo: ProcezaId,
+    fendo: usize,
+    objekta_tipo: u8,
+    objekta_id: u8,
+    permesoj: Permesoj,
+) -> Result<Tenilo, IkEraro> {
+    let _gardo = InterrompaGardo::nova();
+    let tabelo = kapabloj(procezo).ok_or(IkEraro::TabeloPlena)?;
+    tabelo
+        .instalu_objekton(fendo, objekta_tipo, objekta_id, permesoj)
+        .ok_or(IkEraro::TabeloPlena)
+}
+
+/// Serĉu objekta specifan kapablon sen postuli finpunkton.
+pub fn objekta_kapablo(
+    procezo: ProcezaId,
+    tenilo: Tenilo,
+    objekta_tipo: u8,
+) -> Result<(u8, Permesoj), IkEraro> {
+    let tabelo = kapabloj(procezo).ok_or(IkEraro::NevalidaTenilo)?;
+    let indekso = serĉi_kapablon(tabelo, tenilo, Permesoj::NENIU)?;
+    let eniro = tabelo.eroj[indekso];
+    if eniro.objekto_tipo != objekta_tipo {
+        return Err(IkEraro::NevalidaTenilo);
+    }
+    Ok((eniro.objekto_id, eniro.permesoj))
+}
+
 /// Donu la kapablon `tenilo` al la procezo `celo` kun la permesoj `permesoj`.
 ///
 /// La petitaj permesoj devas esti subaro de la fontaj (transdono nur
@@ -924,16 +998,61 @@ pub fn doni(
     if celo == 0 || celo as usize >= MAKSAJ_PROCEZOJ {
         return Err(IkEraro::NevalidaCelloko);
     }
-    let (fendo, eniro) = akiri_kapablon(procezo, tenilo, Permesoj::NENIU)?;
+    let tabelo_fonta = kapabloj(procezo).ok_or(IkEraro::NevalidaTenilo)?;
+    let fendo_kapablo = serĉi_kapablon(tabelo_fonta, tenilo, Permesoj::NENIU)?;
+    let eniro = tabelo_fonta.eroj[fendo_kapablo];
+    if eniro.objekto_tipo != 0 {
+        if permesoj.posedas(Permesoj::REVOKI) {
+            return Err(IkEraro::NesufiĉajPermesoj);
+        }
+        if eniro.objekto_tipo == super::kunhava::TIPO_KUNHAVA {
+            if permesoj.bitoj() & !(Permesoj::LEGA.bitoj() | Permesoj::SKRIBA.bitoj()) != 0
+                || permesoj.posedas(Permesoj::SKRIBA) && !permesoj.posedas(Permesoj::LEGA)
+            {
+                return Err(IkEraro::NesufiĉajPermesoj);
+            }
+        } else if eniro.objekto_tipo == super::kunhava::TIPO_FRAMBUFO {
+            if permesoj != Permesoj::LEGA
+                && permesoj != Permesoj::SKRIBA
+                && permesoj != Permesoj::KUNHAVAJ
+            {
+                return Err(IkEraro::NesufiĉajPermesoj);
+            }
+        } else {
+            return Err(IkEraro::NevalidaTenilo);
+        }
+        if !dono_permesita(eniro.permesoj, permesoj) {
+            return Err(IkEraro::NesufiĉajPermesoj);
+        }
+        let tabelo = kapabloj(celo).ok_or(IkEraro::NevalidaCelloko)?;
+        let fendo_kapabla = tabelo.unua_libera().ok_or(IkEraro::TabeloPlena)?;
+        let nova = tabelo
+            .instalu_objekton(
+                fendo_kapabla,
+                eniro.objekto_tipo,
+                eniro.objekto_id,
+                permesoj,
+            )
+            .ok_or(IkEraro::TabeloPlena)?;
+        if eniro.objekto_tipo == super::kunhava::TIPO_KUNHAVA
+            && !super::kunhava::pliigi_referencon(eniro.objekto_id)
+        {
+            tabelo.liberigu_fendon(fendo_kapabla);
+            return Err(IkEraro::NevalidaTenilo);
+        }
+        return Ok(nova);
+    }
     if !dono_permesita(eniro.permesoj, permesoj) {
         return Err(IkEraro::NesufiĉajPermesoj);
     }
     let tabelo = kapabloj(celo).ok_or(IkEraro::NevalidaCelloko)?;
     let fendo_kapabla = tabelo.unua_libera().ok_or(IkEraro::TabeloPlena)?;
-    let Some(nova) = tabelo.instalu_en(fendo_kapabla, fendo, eniro.fp_generacio, permesoj) else {
+    let Some(nova) =
+        tabelo.instalu_en(fendo_kapabla, eniro.finpunkto, eniro.fp_generacio, permesoj)
+    else {
         return Err(IkEraro::TabeloPlena);
     };
-    let objekto = &mut finpunktoj()[fendo as usize];
+    let objekto = &mut finpunktoj()[eniro.finpunkto as usize];
     objekto.referencoj = objekto.referencoj.saturating_add(1);
     Ok(nova)
 }
@@ -947,6 +1066,38 @@ pub fn fermi(procezo: ProcezaId, tenilo: Tenilo) -> Result<(), IkEraro> {
     let indekso = serĉi_kapablon(tabelo, tenilo, Permesoj::NENIU)?;
     let eniro = tabelo.eroj[indekso];
     tabelo.liberigu_fendon(indekso);
+    if eniro.objekto_tipo == super::kunhava::TIPO_KUNHAVA {
+        if let Some((objekto, bazo, _)) = super::kunhava::forigu_mapadon(procezo, tenilo)
+            && let Some(objekto) = super::kunhava::objekto(objekto)
+        {
+            let longo = objekto
+                .logika_grando()
+                .div_ceil(crate::memoro::KADRA_GRANDO as usize)
+                * crate::memoro::KADRA_GRANDO as usize;
+            if let Some(p) = super::procezo::akiri(procezo) {
+                let _ = p.spaco().malmapi_uzantan_intervalon(
+                    crate::memoro::virtuala::VirtuaAdreso::nova(bazo),
+                    longo,
+                    super::kadra_alokilo(),
+                );
+            }
+        }
+        super::kunhava::malpliigi_referencon(eniro.objekto_id);
+        if super::kunhava::posedanto(eniro.objekto_id) == Some(procezo)
+            && nombri_objektajn_kapablojn(procezo, super::kunhava::TIPO_KUNHAVA, eniro.objekto_id)
+                == 0
+        {
+            let _ = super::kunhava::revoki_objekton(eniro.objekto_id, super::kadra_alokilo());
+        }
+        return Ok(());
+    }
+    if eniro.objekto_tipo == super::kunhava::TIPO_FRAMBUFO {
+        if nombri_objektajn_kapablojn(procezo, super::kunhava::TIPO_FRAMBUFO, eniro.objekto_id) == 0
+        {
+            let _ = super::kunhava::liberigi_frambufan_mapadon(procezo, super::kadra_alokilo());
+        }
+        return Ok(());
+    }
     let objekto = &mut finpunktoj()[eniro.finpunkto as usize];
     if !akordas(objekto.aktiva(), objekto.generacio, eniro.fp_generacio) {
         return Err(IkEraro::NevalidaTenilo);
@@ -965,6 +1116,19 @@ pub fn fermi(procezo: ProcezaId, tenilo: Tenilo) -> Result<(), IkEraro> {
 /// ricevanto vekiĝas per `-32`. Postulas `REVOKI` en la kapablo.
 pub fn revoki(procezo: ProcezaId, tenilo: Tenilo) -> Result<(), IkEraro> {
     let _gardo = InterrompaGardo::nova();
+    let tabelo = kapabloj(procezo).ok_or(IkEraro::NevalidaTenilo)?;
+    let indekso = serĉi_kapablon(tabelo, tenilo, Permesoj::REVOKI)?;
+    let eniro = tabelo.eroj[indekso];
+    if eniro.objekto_tipo == super::kunhava::TIPO_KUNHAVA {
+        if super::kunhava::posedanto(eniro.objekto_id) != Some(procezo) {
+            return Err(IkEraro::NesufiĉajPermesoj);
+        }
+        return super::kunhava::revoki_objekton(eniro.objekto_id, super::kadra_alokilo())
+            .map_err(|_| IkEraro::NevalidaTenilo);
+    }
+    if eniro.objekto_tipo == super::kunhava::TIPO_FRAMBUFO {
+        return Err(IkEraro::NesufiĉajPermesoj);
+    }
     let (fendo, _) = akiri_kapablon(procezo, tenilo, Permesoj::REVOKI)?;
     if forigu_finpunkton(fendo) {
         Ok(())
@@ -998,6 +1162,48 @@ pub fn inicialigi_procezon(procezo: ProcezaId) {
     }
 }
 
+pub fn nombri_kapablojn(procezo: ProcezaId) -> u32 {
+    let Some(tabelo) = kapabloj(procezo) else {
+        return 0;
+    };
+    tabelo.eroj.iter().filter(|eniro| eniro.uzata).count() as u32
+}
+
+pub fn nombri_finpunktojn(procezo: ProcezaId) -> u32 {
+    finpunktoj()
+        .iter()
+        .filter(|objekto| objekto.aktiva() && objekto.posedanto == procezo)
+        .count() as u32
+}
+
+pub fn nombri_objektajn_kapablojn(procezo: ProcezaId, objekta_tipo: u8, objekta_id: u8) -> usize {
+    let Some(tabelo) = kapabloj(procezo) else {
+        return 0;
+    };
+    tabelo
+        .eroj
+        .iter()
+        .filter(|eniro| {
+            eniro.uzata && eniro.objekto_tipo == objekta_tipo && eniro.objekto_id == objekta_id
+        })
+        .count()
+}
+
+pub fn revoku_objektajn_kapablojn(objekta_tipo: u8, objekta_id: u8) {
+    let _gardo = InterrompaGardo::nova();
+    for procezo in 1..MAKSAJ_PROCEZOJ {
+        let Some(tabelo) = kapabloj(procezo as u64) else {
+            continue;
+        };
+        for fendo in 0..MAKSAJ_KAPABLOJ {
+            let eniro = tabelo.eroj[fendo];
+            if eniro.uzata && eniro.objekto_tipo == objekta_tipo && eniro.objekto_id == objekta_id {
+                tabelo.liberigu_fendon(fendo);
+            }
+        }
+    }
+}
+
 /// Purigu la IK-staton de mortanta procezo: liberigu ĉiujn ĝiajn
 /// kapablofendojn, malaltigu la referenckalkulojn de fremdaj finpunktoj kaj
 /// forigu la finpunktojn, kiujn ĝi posedas (inkluzive de la defaŭlta).
@@ -1010,6 +1216,7 @@ pub fn purigi_procezon(procezo: ProcezaId) {
         return;
     }
     let _gardo = InterrompaGardo::nova();
+    let _ = super::kunhava::purigi_procezon(procezo, super::kadra_alokilo());
     let mut liberigitaj = 0;
     if let Some(tabelo) = kapabloj(procezo) {
         for fendo in 0..MAKSAJ_KAPABLOJ {

@@ -19,6 +19,7 @@ use libmikerno::starto::{
 
 pub mod exec;
 pub mod ik;
+pub mod kunhava;
 pub mod objekto;
 pub mod planisto;
 pub mod procezo;
@@ -152,6 +153,11 @@ pub fn ĉefa(informo: EniraInformo, bazo: u64, origino: u64) {
     #[cfg(target_arch = "x86_64")]
     testi_cr3(spaco.radika_adreso().adreso());
 
+    if let Some(fb) = frambufo
+        && crate::ekrano::pravalorizi(fb)
+    {
+        kunhava::agordi_frambufon(fb);
+    }
     match frambufo {
         Some(fb) if crate::ekrano::pravalorizi(fb) => crate::skribu!(
             "[kerno] frambufo {}x{}, {} bitoj/pikselo\n",
@@ -758,6 +764,15 @@ fn prepari_uzantan_procezon(
             return false;
         }
     };
+    if proceza_id == ŜELA_PROCEZA_ID && kunhava::frambufa_fizika_informo().is_some() {
+        let _ = ik::instalu_objekton_en(
+            id,
+            1,
+            kunhava::TIPO_FRAMBUFO,
+            0,
+            libmikerno::Permesoj::KUNHAVAJ,
+        );
+    }
 
     let muntado = {
         let alokilo = kadra_alokilo();

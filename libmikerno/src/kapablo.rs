@@ -17,8 +17,14 @@ impl Permesoj {
     /// Revoki la finan punkton entute; ĝi estas aparta de la sendaj kaj
     /// ricevaj permesoj, do `ĈIUJ` restas `0b011`.
     pub const REVOKI: Self = Self(4);
+    /// La objekto povas esti legata.
+    pub const LEGA: Self = Self(8);
+    /// La objekto povas esti skribata; kunhava memoro postulas ankaŭ `LEGA`.
+    pub const SKRIBA: Self = Self(16);
     /// La sendaj, ricevaj kaj revokaj permesoj kune.
     pub const PLENAJ: Self = Self(Self::SENDI.0 | Self::RICEVI.0 | Self::REVOKI.0);
+    /// La legaj kaj skribaj permesoj kune.
+    pub const KUNHAVAJ: Self = Self(Self::LEGA.0 | Self::SKRIBA.0);
     /// La kutima paro `SENDI | RICEVI`; ĝi ne inkluzivas `REVOKI`.
     pub const ĈIUJ: Self = Self(Self::SENDI.0 | Self::RICEVI.0);
 
@@ -33,10 +39,26 @@ impl Permesoj {
 
     /// Kunmetu permesojn el krudaj bitoj; `None` se iu bito estas nekonata.
     pub const fn el_bitoj(bitoj: u8) -> Option<Self> {
-        if bitoj & !Self::PLENAJ.0 != 0 {
+        if bitoj & !(Self::PLENAJ.0 | Self::KUNHAVAJ.0) != 0 {
             return None;
         }
         Some(Self(bitoj))
+    }
+}
+
+impl core::ops::BitOr for Permesoj {
+    type Output = Self;
+
+    fn bitor(self, rhs: Self) -> Self::Output {
+        Self(self.0 | rhs.0)
+    }
+}
+
+impl core::ops::BitAnd for Permesoj {
+    type Output = Self;
+
+    fn bitand(self, rhs: Self) -> Self::Output {
+        Self(self.0 & rhs.0)
     }
 }
 
@@ -52,8 +74,8 @@ pub struct Tenilo(u32);
 impl Tenilo {
     /// La nevalida tenilo: indekso `0` kaj generacio `0`.
     pub const MALVALIDA: Self = Self(0);
-    /// La plej alta laŭleĝa fenda indekso (16 fendoj: `0..=15`).
-    pub const MAKSA_INDEKSO: u8 = 15;
+    /// La plej alta laŭleĝa fenda indekso (128 fendoj: `0..=127`).
+    pub const MAKSA_INDEKSO: u8 = 127;
     /// La plej alta laŭleĝa generacio (24 bitoj).
     pub const MAKSA_GENERACIO: u32 = 0x00FF_FFFF;
 
@@ -103,6 +125,9 @@ const _: () = {
 /// Ĉi tio estas la transira kapabla distribuo antaŭ `fork`/`exec` (M16), ne
 /// ĝenerala API.
 pub const KOMENCA_TENILO: Tenilo = Tenilo(1 << 8);
+
+/// La komenca frambufa tenilo de la sesio en H2.
+pub const KOMENCA_FRAMBUFA_TENILO: Tenilo = Tenilo((1 << 8) | 1);
 
 /// Nomita finpunkto, de kiu oni derivas kapablon.
 #[repr(C)]

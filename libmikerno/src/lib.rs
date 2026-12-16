@@ -19,15 +19,15 @@ pub mod syscall;
 ///
 /// ABI `2` estas frostigita ekde 0.9.1 (M19 Fazo 2): post 1.0 ajna nekongrua
 /// ŝanĝo — nova numero, argumento aŭ erar-kodo — postulas `ABI_VERSIO = 3`.
-pub const ABI_VERSIO: u32 = 2;
+pub const ABI_VERSIO: u32 = 3;
 
 const _: () = {
-    assert!(ABI_VERSIO == 2);
+    assert!(ABI_VERSIO == 3);
 };
 
-pub use kapablo::{FinaPunkto, KOMENCA_TENILO, Kapablo, Permesoj, Tenilo};
+pub use kapablo::{FinaPunkto, KOMENCA_FRAMBUFA_TENILO, KOMENCA_TENILO, Kapablo, Permesoj, Tenilo};
 pub use mesago::{MAKSA_MESAGA_LONGO, Mesago};
-pub use registro::{Dosierero, ProcezoRekordo};
+pub use registro::{Dosierero, FrambufaInformo, KunhavaMapo, ProcezoRekordo, ResursaRekordo};
 pub use starto::{
     MAGIA_NUMERO, REĜIMO_EXEC, REĜIMO_FONO, REĜIMO_SEKRETO, REĜIMO_SPIONO, REĜIMO_ŜELO,
     SEKRETA_ADRESO, SEKRETA_DUA_ADRESO, SEKRETA_ID_DEŜOVO,

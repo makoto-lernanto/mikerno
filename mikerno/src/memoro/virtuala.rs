@@ -74,6 +74,17 @@ pub trait PaĝaTablo {
     /// (bitoj `U` ĉe ĉiuj niveloj) kaj, se `skriba`, ankaŭ skribebla?
     fn kontroli_uzantan(&self, adreso: u64, longo: usize, skriba: bool) -> bool;
 
+    /// Forigu uzantajn mapojn sen liberigi la fizikajn paĝojn.
+    ///
+    /// Uzata por kunhavitaj objektoj kaj MMIO, kies fizikaj paĝoj havas
+    /// apartan posedanton.
+    fn malmapi_uzantan_intervalon(
+        &mut self,
+        komenco: VirtuaAdreso,
+        longo: usize,
+        alokilo: &mut KadraAlokilo,
+    ) -> Result<(), PaĝaEraro>;
+
     /// Mapu unu uzantan folion. La virtuala adreso devas kuŝi en la uzanta
     /// fenestro, kaj la bito `U` estas devigata sendepende de `permesoj`.
     fn mapi_uzantan(

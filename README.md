@@ -616,6 +616,11 @@ venas el `libmikerno::syscall` kaj estas kontrolataj kontraŭ la konstantoj per
 | 18 | `SYS_PROCEZOJ` = 18 | `celo`, `grando` | nombro da `ProcezoRekordo`-j | `-1` |
 | 19 | `SYS_MORTIGI` = 19 | `pid` | `0` | `-1`, `-13`, `-17` |
 | 20 | `SYS_LANĜI` = 20 | `vojo`, `longo` | nova `pid` (> 0) | `-1`, `-17`, `-28` |
+| 21 | `SYS_KREI_KUNHAVAN` = 21 | `grando`, `permesoj`, `0`, `0` | tenilo aŭ negativa eraro | `-1`, `-12`, `-28` |
+| 22 | `SYS_MAPI_KUNHAVAN` = 22 | `tenilo`, `permesoj`, `eligo`, `0` | `0` aŭ negativa eraro | `-1`, `-9`, `-13`, `-17`, `-28` |
+| 23 | `SYS_MALMAPI` = 23 | `tenilo`, `0`, `0`, `0` | `0` aŭ negativa eraro | `-1`, `-9`, `-17` |
+| 24 | `SYS_FRAMBUF` = 24 | `tenilo`, `eligo`, `permesoj`, `0` | `0` aŭ negativa eraro | `-1`, `-9`, `-13`, `-17`, `-28` |
+| 25 | `SYS_RESURSOJ` = 25 | `celo`, `grando`, `0`, `0` | nombro da rekordoj aŭ negativa eraro | `-1` |
 
 | Kodo | Konstanto | Signifo |
 | --- | --- | --- |

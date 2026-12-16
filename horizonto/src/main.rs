@@ -26,7 +26,7 @@ use libmikerno::{KOMENCA_TENILO, Mesago, Permesoj, Tenilo};
 
 /// La mesaĝa aranĝo devas kongrui bajte kun la kerno (kun `libmikerno`).
 const _: () = {
-    assert!(libmikerno::ABI_VERSIO == 2);
+    assert!(libmikerno::ABI_VERSIO == 3);
     assert!(core::mem::size_of::<Mesago>() == 96);
     assert!(core::mem::align_of::<Mesago>() == 8);
     assert!(core::mem::offset_of!(Mesago, tipo) == 0);

@@ -60,6 +60,16 @@ pub const SYS_MORTIGI: usize = 19;
 /// ELF-bildo en SNDS kaj enirigas ĝin; redonas la novan procezan identigilon
 /// (> 0) aŭ negativan eraron. La vokanta procezo daŭras netuŝita.
 pub const SYS_LANĜI: usize = 20;
+/// `rdi` = grando, `rsi` = permesoj. Kreas kunhavan memorobjekton.
+pub const SYS_KREI_KUNHAVAN: usize = 21;
+/// `rdi` = tenilo, `rsi` = permesoj, `rdx` = montrilo al `KunhavaMapo`.
+pub const SYS_MAPI_KUNHAVAN: usize = 22;
+/// `rdi` = tenilo. Malmapas la objekton el la nuna procezo.
+pub const SYS_MALMAPI: usize = 23;
+/// `rdi` = tenilo, `rsi` = eligo, `rdx` = permesoj. Mapas la frambufon.
+pub const SYS_FRAMBUF: usize = 24;
+/// `rdi` = celo, `rsi` = grando. Kopias resursajn registrojn.
+pub const SYS_RESURSOJ: usize = 25;
 
 /// Senfina tempolimo (`r10`): la voko blokas ĝis la operacio eblas aŭ la
 /// finpunkto revokiĝas.
@@ -84,6 +94,8 @@ pub const TEMPOLIMO: isize = -110;
 pub const NEPERMITITA: isize = -13;
 /// `-17`: la petita dosiero aŭ procezo ne ekzistas (`ENXIO`).
 pub const NE_TROVITA: isize = -17;
+/// `-12`: neniu kontigua memoria kadro aŭ pagtabela kadro.
+pub const NENIU_MEMORO: isize = -12;
 
 /// Voku la kernon; la signifo de la argumentoj dependas de `numero`.
 ///
@@ -341,4 +353,61 @@ pub fn mortigi(pid: u64) -> isize {
 /// procezan identigilon (> 0) aŭ negativan eraron.
 pub fn ruli(vojo: &str) -> isize {
     unsafe { invoki(SYS_LANĜI, [vojo.as_ptr() as usize, vojo.len(), 0, 0]) }
+}
+
+use crate::{FrambufaInformo, KunhavaMapo, ResursaRekordo};
+
+/// Kreu kunhavan memorobjekton. Sukceso redonas ĝian tenilon.
+pub fn krei_kunhavon(grando: usize, permesoj: Permesoj) -> isize {
+    unsafe { invoki(SYS_KREI_KUNHAVAN, [grando, permesoj.bitoj() as usize, 0, 0]) }
+}
+
+/// Mapu kunhavan objektkapablon en la nunan procezon.
+pub fn mapi_kunhavon(tenilo: Tenilo, permesoj: Permesoj, celo: &mut KunhavaMapo) -> isize {
+    unsafe {
+        invoki(
+            SYS_MAPI_KUNHAVAN,
+            [
+                tenilo.nombro() as usize,
+                permesoj.bitoj() as usize,
+                celo as *mut KunhavaMapo as usize,
+                0,
+            ],
+        )
+    }
+}
+
+/// Malmapu kunhavan objektkapablon el la nuna procezo.
+pub fn malmapi(tenilo: Tenilo) -> isize {
+    unsafe { invoki(SYS_MALMAPI, [tenilo.nombro() as usize, 0, 0, 0]) }
+}
+
+/// Mapu la frambufan kapablon kaj legu ĝian geometrion.
+pub fn frambuf(tenilo: Tenilo, permesoj: Permesoj, celo: &mut FrambufaInformo) -> isize {
+    unsafe {
+        invoki(
+            SYS_FRAMBUF,
+            [
+                tenilo.nombro() as usize,
+                celo as *mut FrambufaInformo as usize,
+                permesoj.bitoj() as usize,
+                0,
+            ],
+        )
+    }
+}
+
+/// Kopiu resursajn registrojn por la vivaj procezoj.
+pub fn resursoj(celo: &mut [ResursaRekordo]) -> isize {
+    unsafe {
+        invoki(
+            SYS_RESURSOJ,
+            [
+                celo.as_mut_ptr() as usize,
+                core::mem::size_of_val(celo),
+                0,
+                0,
+            ],
+        )
+    }
 }
