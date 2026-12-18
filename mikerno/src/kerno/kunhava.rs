@@ -135,7 +135,11 @@ pub fn forigu_objekton(indekso: u8, alokilo: &mut KadraAlokilo) {
     let Some(objekto) = objekto(indekso) else {
         return;
     };
-    if !mapoj_de_objekto(indekso).iter().all(Option::is_none) {
+    if unsafe {
+        (&*MAPADOJ.akiri())
+            .iter()
+            .any(|mapado| mapado.aktiva && mapado.objekto == indekso)
+    } {
         return;
     }
     liberigi_objekton(indekso, objekto, alokilo);
@@ -216,30 +220,6 @@ pub fn forigu_mapadon(procezo: u64, tenilo: Tenilo) -> Option<(u8, u64, usize)> 
     Some(rezulto)
 }
 
-pub fn mapoj_por(procezo: u64) -> [Option<(u8, u64, usize)>; MAKSAJ_MAPOJ] {
-    let tablo = unsafe { &*MAPADOJ.akiri() };
-    core::array::from_fn(|indekso| {
-        let mapado = tablo[indekso];
-        (mapado.aktiva && mapado.procezo == procezo).then_some((
-            mapado.objekto,
-            mapado.virtu_bazo(),
-            mapado.fendo as usize,
-        ))
-    })
-}
-
-pub fn mapoj_de_objekto(objekto: u8) -> [Option<(u64, u64, usize)>; MAKSAJ_MAPOJ] {
-    let tablo = unsafe { &*MAPADOJ.akiri() };
-    core::array::from_fn(|indekso| {
-        let mapado = tablo[indekso];
-        (mapado.aktiva && mapado.objekto == objekto).then_some((
-            mapado.procezo,
-            mapado.virtu_bazo(),
-            mapado.fendo as usize,
-        ))
-    })
-}
-
 pub fn nuligi_mapadon(indekso: usize) {
     if let Some(mapado) = unsafe { (&mut *MAPADOJ.akiri()).get_mut(indekso) } {
         *mapado = KunhavaMapado::libera();
@@ -252,12 +232,16 @@ pub fn revoki_objekton(indekso: u8, alokilo: &mut KadraAlokilo) -> Result<(), ()
         return Err(());
     };
     let paĝoj = objekto.logika_grando.div_ceil(KADRA_GRANDO as usize);
-    for (procezo, bazo, fendo) in mapoj_de_objekto(indekso).into_iter().flatten() {
-        if let Some(procezo) = crate::kerno::procezo::akiri(procezo) {
+    for fendo in 0..MAKSAJ_MAPOJ {
+        let mapado = unsafe { (&*MAPADOJ.akiri())[fendo] };
+        if !mapado.aktiva || mapado.objekto != indekso {
+            continue;
+        }
+        if let Some(procezo) = crate::kerno::procezo::akiri(mapado.procezo) {
             procezo
                 .spaco()
                 .malmapi_uzantan_intervalon(
-                    VirtuaAdreso::nova(bazo),
+                    VirtuaAdreso::nova(mapado.virtu_bazo()),
                     paĝoj * KADRA_GRANDO as usize,
                     alokilo,
                 )
@@ -283,17 +267,19 @@ fn liberigi_objekton(indekso: u8, objekto: KunhavaObjekto, alokilo: &mut KadraAl
 /// Forigu la mapadojn de la procezo antaŭ la detruo de ĝia paĝtabelo.
 pub fn purigi_procezon(procezo: u64, alokilo: &mut KadraAlokilo) -> Result<(), ()> {
     let _gardo = InterrompaGardo::nova();
-    let propraj = mapoj_por(procezo);
-    for (_, bazo, fendo) in propraj.into_iter().flatten() {
-        if let Some(p) = crate::kerno::procezo::akiri(procezo) {
-            let objekto_id = unsafe { (&*MAPADOJ.akiri())[fendo].objekto };
-            if let Some(objekto) = objekto(objekto_id) {
-                let longo =
-                    objekto.logika_grando.div_ceil(KADRA_GRANDO as usize) * KADRA_GRANDO as usize;
-                p.spaco()
-                    .malmapi_uzantan_intervalon(VirtuaAdreso::nova(bazo), longo, alokilo)
-                    .map_err(|_| ())?;
-            }
+    for fendo in 0..MAKSAJ_MAPOJ {
+        let mapado = unsafe { (&*MAPADOJ.akiri())[fendo] };
+        if !mapado.aktiva || mapado.procezo != procezo {
+            continue;
+        }
+        if let Some(p) = crate::kerno::procezo::akiri(procezo)
+            && let Some(objekto) = objekto(mapado.objekto)
+        {
+            let longo =
+                objekto.logika_grando.div_ceil(KADRA_GRANDO as usize) * KADRA_GRANDO as usize;
+            p.spaco()
+                .malmapi_uzantan_intervalon(VirtuaAdreso::nova(mapado.virtu_bazo()), longo, alokilo)
+                .map_err(|_| ())?;
         }
         nuligi_mapadon(fendo);
     }
@@ -309,11 +295,15 @@ pub fn purigi_procezon(procezo: u64, alokilo: &mut KadraAlokilo) -> Result<(), (
 pub fn sumo_mapitaj_bajtoj(procezo: u64) -> u64 {
     let mut totalo = 0u64;
     let mut jam_viditaj = [false; MAKSAJ_KUNHAVAJ];
-    for (objekto_id, _, _) in mapoj_por(procezo).into_iter().flatten() {
-        let indekso = objekto_id as usize;
+    for fendo in 0..MAKSAJ_MAPOJ {
+        let mapado = unsafe { (&*MAPADOJ.akiri())[fendo] };
+        if !mapado.aktiva || mapado.procezo != procezo {
+            continue;
+        }
+        let indekso = mapado.objekto as usize;
         if indekso < jam_viditaj.len()
             && !jam_viditaj[indekso]
-            && let Some(objekto) = objekto(objekto_id)
+            && let Some(objekto) = objekto(mapado.objekto)
         {
             totalo = totalo.saturating_add(objekto.logika_grando as u64);
             jam_viditaj[indekso] = true;

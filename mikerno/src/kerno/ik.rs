@@ -924,6 +924,9 @@ pub fn ricevi_mesagon_atenda(fonto: Option<FadenoId>, atendo: Atendo) -> Result<
 /// ne havas kapablotabelon (C8).
 pub fn krei_finpunkton(procezo: ProcezaId, permesoj: Permesoj) -> Result<Tenilo, IkEraro> {
     let _gardo = InterrompaGardo::nova();
+    if permesoj.bitoj() & !Permesoj::PLENAJ.bitoj() != 0 {
+        return Err(IkEraro::NesufiĉajPermesoj);
+    }
     let tabelo = kapabloj(procezo).ok_or(IkEraro::TabeloPlena)?;
     let fendo_kapabla = tabelo.unua_libera().ok_or(IkEraro::TabeloPlena)?;
     let fendo_finpunkta = rezervi_finpunkton(procezo, 0, sekva_finpunkta_id())?;
@@ -1226,9 +1229,17 @@ pub fn purigi_procezon(procezo: ProcezaId) {
             let eniro = tabelo.eroj[fendo];
             tabelo.liberigu_fendon(fendo);
             liberigitaj += 1;
-            let objekto = &mut finpunktoj()[eniro.finpunkto as usize];
-            if akordas(objekto.aktiva(), objekto.generacio, eniro.fp_generacio) {
-                objekto.referencoj = forprenu_referencon(objekto.referencoj);
+            match eniro.objekto_tipo {
+                super::kunhava::TIPO_KUNHAVA => {
+                    super::kunhava::malpliigi_referencon(eniro.objekto_id);
+                }
+                super::kunhava::TIPO_FRAMBUFO => {}
+                _ => {
+                    let objekto = &mut finpunktoj()[eniro.finpunkto as usize];
+                    if akordas(objekto.aktiva(), objekto.generacio, eniro.fp_generacio) {
+                        objekto.referencoj = forprenu_referencon(objekto.referencoj);
+                    }
+                }
             }
         }
     }
@@ -1677,8 +1688,8 @@ mod kani_proofs {
 #[cfg(kani)]
 mod kani_tenilo {
     //! Pruvo de la `Tenilo`-kodigo: valida paro (indekso, generacio) revenas
-    //! senŝanĝe, dum generacio `0` kaj indekso super `15` estas rifuzataj — kaj
-    //! ĉe la kunmeto kaj ĉe la malpakado de kruda valoro.
+    //! senŝanĝe, dum generacio `0` kaj indekso super `127` estas rifuzataj —
+    //! kaj ĉe la kunmeto kaj ĉe la malpakado de kruda valoro.
 
     use libmikerno::Tenilo;
 
@@ -1701,12 +1712,13 @@ mod kani_tenilo {
             None => assert!(!valida),
         }
 
-        // Generacio 0 kaj indekso super 15 estas malvalidaj en ambaŭ vojoj.
+        // Generacio 0 kaj indekso super la maksimumo estas malvalidaj.
         assert!(Tenilo::nova(0, 0).is_none());
-        assert!(Tenilo::nova(16, 1).is_none());
         assert!(Tenilo::nova(255, 1).is_none());
+        assert!(Tenilo::nova(Tenilo::MAKSA_INDEKSO, 1).is_some());
+        assert!(Tenilo::nova(Tenilo::MAKSA_INDEKSO + 1, 1).is_none());
         assert!(Tenilo::el_nombro(0).is_none());
-        assert!(Tenilo::el_nombro((1 << 8) | 16).is_none());
+        assert!(Tenilo::el_nombro((1 << 8) | (Tenilo::MAKSA_INDEKSO as u32 + 1)).is_none());
 
         let kruda: u32 = kani::any();
         match Tenilo::el_nombro(kruda) {

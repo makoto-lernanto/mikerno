@@ -102,7 +102,7 @@ impl Tenilo {
         self.0
     }
 
-    /// La fenda indekso (`0..=15` por valida tenilo).
+    /// La fenda indekso (`0..=127` por valida tenilo).
     pub const fn indekso(&self) -> u8 {
         (self.0 & 0xFF) as u8
     }
