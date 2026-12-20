@@ -10,6 +10,7 @@ pub mod fw_cfg;
 pub mod gic;
 pub mod interrompo;
 pub mod pagado;
+pub mod pci;
 pub mod planado;
 pub mod procesoro;
 pub mod seria;
@@ -230,13 +231,62 @@ pub extern "C" fn kerna_eniro_arm64(dtb: *const u8) -> ! {
     if let Some(adreso) = fdt.fw_cfg_adreso() {
         fw_cfg::agordi_bazon(adreso);
     }
+    let aparata_izolado = fdt.aparata_izolado();
+    match aparata_izolado {
+        Ok(aparatoj) => {
+            for ecam in aparatoj.ecamoj() {
+                crate::skribu!(
+                    "[aparato] FDT ECAM: 0x{:x}, busoj {}..={}, segmento {}\n",
+                    ecam.bazo,
+                    ecam.unua_buso,
+                    ecam.lasta_buso,
+                    ecam.segmento
+                );
+            }
+            for smmu in aparatoj.smmuoj() {
+                crate::skribu!(
+                    "[aparato] FDT SMMUv3: 0x{:x}, longo 0x{:x}, #iommu-cells {}\n",
+                    smmu.bazo,
+                    smmu.longo,
+                    smmu.iommu_ĉeloj
+                );
+            }
+            for mapo in aparatoj.mapoj() {
+                crate::skribu!(
+                    "[aparato] FDT iommu-map: RID 0x{:x}..0x{:x} -> SID 0x{:x}, phandle {}\n",
+                    mapo.requester_id,
+                    mapo.requester_id + mapo.nombro - 1,
+                    mapo.stream_id,
+                    mapo.phandle
+                );
+            }
+            if !aparatoj.ecamoj().is_empty() && aparatoj.mapoj().is_empty() {
+                crate::skribu!("[aparato] PCIe iommu-map mankas; DMA-izolado ne validigita\n");
+            }
+            if aparatoj.ecamoj().is_empty() {
+                crate::skribu!("[aparato] FDT PCIe ECAM mankas\n");
+            }
+        }
+        Err(eraro) => crate::skribu!(
+            "[aparato] FDT PCIe/SMMUv3-informo malvalida ({:?}); izolado ne validigita\n",
+            eraro
+        ),
+    }
 
     let informo = prepari_eniron(dtb, &fdt);
     if let Some((komenco, fino)) = fdt.initrd() {
         crate::skribu!("[kerno] initrd: 0x{:x}..0x{:x}\n", komenco, fino);
     }
 
-    pagado::pravalorizi();
+    pagado::pravalorizi(
+        aparata_izolado
+            .as_ref()
+            .map(|analizo| analizo.ecamoj())
+            .unwrap_or(&[]),
+    );
+    if let Ok(aparatoj) = aparata_izolado {
+        pci::raporti(&aparatoj);
+    }
     interrompo::pravalorizi();
     gic::pravalorizi();
 

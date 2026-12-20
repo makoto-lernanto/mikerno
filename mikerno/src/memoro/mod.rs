@@ -13,6 +13,9 @@ pub use kernologiko::memoro::{
 /// Arkitekture sendependa praŝarĝa handoff.
 pub struct EniraInformo {
     pub memora_mapo: &'static MemoraMapo,
+    /// Fizika adreso de la ACPI RSDP, se la praŝarĝilo ĝin liveris.
+    #[cfg(target_arch = "x86_64")]
+    pub rsdp_adreso: Option<u64>,
     /// Regionoj de praŝarĝaj strukturoj, kiuj devas resti rezervitaj.
     pub rezervindaj: &'static [MemoraRegiono],
     /// Frambufo liverita de la praŝarĝilo; `arm64` ricevas `None` kaj la

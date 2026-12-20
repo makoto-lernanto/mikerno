@@ -16,9 +16,13 @@ const TIPO_FINO: u32 = 0;
 const TIPO_MODULO: u32 = 3;
 const TIPO_MEMORA_MAPO: u32 = 6;
 const TIPO_FRAMEBUFO: u32 = 8;
+const TIPO_ACPI_OLD: u32 = 14;
+const TIPO_ACPI_NOVA: u32 = 15;
 const KAPA_GRANDO: usize = 8;
 const MAPERA_GRANDO: usize = 24;
 const MODULA_KAPA_GRANDO: usize = 16;
+const ACPI_OLD_GRANDO: usize = 28;
+const ACPI_NOVA_GRANDO: usize = 44;
 const REZERVOJ: usize = 1 + MAKSAJ_MODULOJ;
 
 static MAPO: Kunhavigita<MemoraMapo> = Kunhavigita::nova(MemoraMapo::nova());
@@ -52,6 +56,7 @@ pub fn analizi(informo: *const u8) -> Result<EniraInformo, EniraEraro> {
     let fino = informo as usize + tuta;
     let mut etikedo = unsafe { informo.add(KAPA_GRANDO) };
     let mut vidis_mapon = false;
+    let mut rsdp_adreso = None;
     while (etikedo as usize) + KAPA_GRANDO <= fino {
         let tipo = unsafe { legi_u32(etikedo) };
         let grando = unsafe { legi_u32(etikedo.add(4)) } as usize;
@@ -68,6 +73,27 @@ pub fn analizi(informo: *const u8) -> Result<EniraInformo, EniraEraro> {
             legi_frambufoon(etikedo, grando, framebufo);
         } else if tipo == TIPO_MODULO {
             legi_modulon(etikedo, grando)?;
+        } else if tipo == TIPO_ACPI_OLD {
+            if grando < ACPI_OLD_GRANDO {
+                return Err(EniraEraro::NevalidaMagio);
+            }
+            if rsdp_adreso.is_none() {
+                rsdp_adreso = Some(etikedo as u64 + KAPA_GRANDO as u64);
+            }
+        } else if tipo == TIPO_ACPI_NOVA {
+            if grando < ACPI_NOVA_GRANDO {
+                return Err(EniraEraro::NevalidaMagio);
+            }
+            let rsdp = unsafe { etikedo.add(KAPA_GRANDO) };
+            let revizio = unsafe { *rsdp.add(15) };
+            let rsdp_longo = unsafe { legi_u32(rsdp.add(20)) } as usize;
+            if revizio < 2
+                || rsdp_longo < ACPI_NOVA_GRANDO - KAPA_GRANDO
+                || rsdp_longo > grando - KAPA_GRANDO
+            {
+                return Err(EniraEraro::NevalidaMagio);
+            }
+            rsdp_adreso = Some(etikedo as u64 + KAPA_GRANDO as u64);
         }
         etikedo = (etikedo as usize + grando).next_multiple_of(8) as *const u8;
     }
@@ -95,6 +121,7 @@ pub fn analizi(informo: *const u8) -> Result<EniraInformo, EniraEraro> {
 
     Ok(EniraInformo {
         memora_mapo: unsafe { &*MAPO.akiri() },
+        rsdp_adreso,
         rezervindaj: unsafe { slice::from_raw_parts(rezervoj.as_ptr(), 1 + modulo_nombro) },
         frambufo: *framebufo,
         moduloj: modulo_eroj,

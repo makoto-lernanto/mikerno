@@ -29,7 +29,15 @@ pub fn transporto(
     spaco: &mut dyn AdresaSpaco,
     alokilo: &mut KadraAlokilo,
 ) -> Result<VirtioTransporto, &'static str> {
-    let aparato = pci::serĉi().ok_or("virtio-blk ne trovita sur PCI-buso 0")?;
+    let aparato = pci::serĉi().ok_or("virtio-blk ne trovita en segmento 0")?;
+    let sbdf = aparato.sbdf();
+    crate::skribu!(
+        "[aparato] virtio-blk SBDF {:04x}:{:02x}:{:02x}.{:x}\n",
+        sbdf.segmento(),
+        sbdf.buso(),
+        sbdf.aparato(),
+        sbdf.funkcio()
+    );
     let kapoj = pci::malfermi(&aparato)?;
 
     let komuna_bazo = pci::baro_bazo(&aparato, kapoj.komuna.bar)?;

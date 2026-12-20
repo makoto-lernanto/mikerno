@@ -1,7 +1,7 @@
 //! Minimuma PCI-konfigura spaco por la virtio-blk-dukto (QEMU).
 //!
-//! `legi` kaj `skribi` uzas la klasikajn pordojn 0xCF8/0xCFC. La serĉo
-//! limiĝas al la unua buso; la testaj QEMU-maŝinoj metas la aparaton tie.
+//! `legi` kaj `skribi` uzas la klasikajn pordojn 0xCF8/0xCFC. Ili subtenas
+//! ĉiujn busojn kaj funkciojn en segmento 0; aliaj segmentoj postulas ECAM.
 
 use core::arch::asm;
 
@@ -26,6 +26,13 @@ pub struct Aparato {
     bus: u8,
     slot: u8,
     func: u8,
+}
+
+impl Aparato {
+    pub fn sbdf(&self) -> kernologiko::aparata_izolado::Sbdf {
+        kernologiko::aparata_izolado::Sbdf::nova(0, self.bus, self.slot, self.func)
+            .expect("PCI-kampoj estas limigitaj de la konfiguracia adreso")
+    }
 }
 
 /// Unu virtio-kapablo ene de BAR.
@@ -112,17 +119,27 @@ fn skribi_vorton(bus: u8, slot: u8, func: u8, offset: u8, valoro: u16) {
     );
 }
 
-/// Serĉu la unuan virtio-blk-funkcion sur buso 0.
+/// Serĉu virtio-blk-funkcion tra ĉiuj busoj en segmento 0.
 pub fn serĉi() -> Option<Aparato> {
-    for slot in 0..32u8 {
-        for func in 0..8u8 {
-            let vendor = legi_vorton(0, slot, func, 0);
-            if vendor == 0xffff || vendor != VIRTIO_VENDOR {
+    for bus in 0..=u8::MAX {
+        for slot in 0..32u8 {
+            let vendor = legi_vorton(bus, slot, 0, 0);
+            if vendor == 0xffff {
                 continue;
             }
-            let aparato = legi_vorton(0, slot, func, 2);
-            if aparato == VIRTIO_BLK_MODERNA || aparato == VIRTIO_BLK_TRANSIRA {
-                return Some(Aparato { bus: 0, slot, func });
+            let funkcioj = if legi_bajton(bus, slot, 0, 0x0e) & 0x80 != 0 {
+                0..8
+            } else {
+                0..1
+            };
+            for func in funkcioj {
+                if legi_vorton(bus, slot, func, 0) != VIRTIO_VENDOR {
+                    continue;
+                }
+                let aparato = legi_vorton(bus, slot, func, 2);
+                if aparato == VIRTIO_BLK_MODERNA || aparato == VIRTIO_BLK_TRANSIRA {
+                    return Some(Aparato { bus, slot, func });
+                }
             }
         }
     }

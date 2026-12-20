@@ -281,6 +281,14 @@ komentoj kaj protokolaj nomoj de ambaŭ projektoj sekvu ĝin.
 | `DMA-mapo` | DMA mapping | IOMMU-donita traduko por aparato. |
 | `interrompa readresado` | interrupt remapping | IOMMU-akompananto por interrompoj. |
 | `SBDF` | segment/bus/device/function | La identeco de unu PCI-funkcio; `Sbdf` konservas ĉiujn kvar kampojn. |
+| `ACPI` | Advanced Configuration and Power Interface | Firmvara tabelaro; M20-B legas RSDP, RSDT/XSDT, MCFG, DMAR kaj IVRS. |
+| `RSDP` | Root System Description Pointer | ACPI-radika montrilo; ambaŭ kontrolsumoj validiĝas antaŭ tabellegado. |
+| `MCFG` | PCI Express Memory-Mapped Configuration table | ECAM-regionoj, segmentoj kaj busintervaloj. |
+| `DMAR` | DMA Remapping table | Intel VT-d-unuoj kaj PCI-aparataj skuopoj; M20-B nur analizas. |
+| `IVRS` | I/O Virtualization Reporting Structure | AMD-Vi-unuoj kaj aparataj eniroj; M20-B nur analizas. |
+| `ECAM` | Enhanced Configuration Access Mechanism | PCIe-memora konfiguracia fenestro; ĉe `arm64` validigita FDT `reg`. |
+| `requester ID` | requester ID | PCI-identigilo, pakita el buso, aparato kaj funkcio. |
+| `Stream ID` | Stream ID | SMMUv3-identigilo, al kiu FDT `iommu-map` tradukas requester ID. |
 | `IOVA` | I/O virtual address | Aparata traduka adreso; neniam uzanta fizika adreso. |
 | `domajno` (IOMMU) | IOMMU domain | `DomajnoId`; ĉiu aparato havas sian propran kaj komenciĝas *deny all*. |
 | `busa regado` | bus mastering | La permeso de PCI-aparato fari DMA; nur `izolita` aŭ `aktiva` aparato rajtas ĝin. |

@@ -1,7 +1,7 @@
 //! MMU de `arm64`: frua identeca mapo kaj la per-proceza `TTBR0`-spaco.
 //!
-//! La frua mapo (`pravalorizi`) konstruas du statikajn tabelojn, kiuj mapas la
-//! unuajn 4 GiB per 1 GiB-blokoj kaj permesas al la unua Rust-kodo ruliĝi.
+//! La frua mapo (`pravalorizi`) mapas la unuajn 4 GiB kaj validigitajn
+//! ECAM-fenestrojn ene de la unuaj 1 TiB antaŭ PCI-legado.
 //! Post kiam la kadro-alokilo pretas, `ArmAdresaSpaco` konstruas dinamikan
 //! spacon: la kernaj identecaj mapoj restas kunhavataj inter ĉiuj procezoj,
 //! dum la uzanta fenestro `[UZANTA_BAZO, UZANTA_FINO)` ricevas privatajn
@@ -34,6 +34,11 @@ pub const KERNA_BAZO: u64 = 0x4008_0000;
 /// La unua nivelo de la frua mapo: la unuaj 4 GiB per 1 GiB-blokoj.
 static mut L0: Tabelo = Tabelo([0; 512]);
 static mut L1: Tabelo = Tabelo([0; 512]);
+static mut L1_ALTA: Tabelo = Tabelo([0; 512]);
+static mut L2_ECAM: [Tabelo; 16] = [const { Tabelo([0; 512]) }; 16];
+static mut L3_ECAM: [Tabelo; 16] = [const { Tabelo([0; 512]) }; 16];
+const MAKSAJ_L2_ECAM: usize = 16;
+const MAKSAJ_L3_ECAM: usize = 16;
 
 #[repr(C, align(4096))]
 struct Tabelo([u64; 512]);
@@ -46,11 +51,20 @@ const fn aparato(bazo: u64) -> u64 {
     bazo | BLOKO | AF | ATTR_APARATO | PXN | UXN
 }
 
+const fn normala_folio(bazo: u64) -> u64 {
+    bazo | PAĜO | AF | SH_ENA | UXN
+}
+
+const fn aparato_folio(bazo: u64) -> u64 {
+    bazo | PAĜO | AF | ATTR_APARATO | PXN | UXN
+}
+
 /// Instalu la frunan identecan mapon; la MMU ekfunkcias antaŭ ol la unua
 /// Rust-kodo tuŝas la stakon aŭ la seriajn registrojn.
-pub fn pravalorizi() {
+pub fn pravalorizi(ecamoj: &[kernologiko::aparata_izolado::fdt::Ecam]) {
     let tabelo0 = &raw mut L0 as *mut u64;
     let tabelo1 = &raw mut L1 as *mut u64;
+    let tabelo1_alta = &raw mut L1_ALTA as *mut u64;
     let bazo0 = tabelo0 as u64;
     let bazo1 = tabelo1 as u64;
     // SAFETY: `L0` kaj `L1` estas niaj propraj, 4 KiB-aliniiĝintaj statikaj
@@ -58,9 +72,79 @@ pub fn pravalorizi() {
     // fizikaj.
     unsafe {
         write_volatile(tabelo0, bazo1 | TABELO); // L0[0] → L1
-        write_volatile(tabelo1, aparato(0));
-        for indekso in 1..4u64 {
-            write_volatile(tabelo1.add(indekso as usize), normala(indekso << 30));
+        write_volatile(tabelo0.add(1), tabelo1_alta as u64 | TABELO); // 512 GiB–1 TiB
+        let mut l2_nombro = 0usize;
+        let mut l3_nombro = 0usize;
+        for gigabajto in 0..1024usize {
+            let l1 = if gigabajto < 512 {
+                tabelo1
+            } else {
+                tabelo1_alta
+            };
+            let l1_indekso = gigabajto % 512;
+            let gigabajta_komenco = (gigabajto as u64) << 30;
+            let gigabajta_fino = gigabajta_komenco + (1 << 30);
+            let kovras_ecam = ecamoj.iter().any(|ecam| {
+                ecam.bazo < gigabajta_fino
+                    && ecam.bazo.saturating_add(ecam.longo) > gigabajta_komenco
+            });
+            if !kovras_ecam || gigabajto == 0 {
+                if gigabajto < 4 || gigabajto == 0 {
+                    let ero = if gigabajto == 0 {
+                        aparato(gigabajta_komenco)
+                    } else {
+                        normala(gigabajta_komenco)
+                    };
+                    write_volatile(l1.add(l1_indekso), ero);
+                }
+                continue;
+            }
+            if l2_nombro == MAKSAJ_L2_ECAM {
+                continue;
+            }
+            let l2 = &raw mut L2_ECAM[l2_nombro] as *mut u64;
+            l2_nombro += 1;
+            for subero in 0..512usize {
+                let adreso = gigabajta_komenco + ((subero as u64) << 21);
+                let fino = adreso + (1 << 21);
+                let kovro = ecamoj.iter().any(|ecam| {
+                    ecam.bazo <= adreso && fino <= ecam.bazo.saturating_add(ecam.longo)
+                });
+                let interkovro = ecamoj
+                    .iter()
+                    .any(|ecam| ecam.bazo < fino && ecam.bazo.saturating_add(ecam.longo) > adreso);
+                if interkovro && !kovro {
+                    if l3_nombro == MAKSAJ_L3_ECAM {
+                        write_volatile(l2.add(subero), 0);
+                        continue;
+                    }
+                    let l3 = &raw mut L3_ECAM[l3_nombro] as *mut u64;
+                    l3_nombro += 1;
+                    for folio in 0..512usize {
+                        let folia_adreso = adreso + (folio as u64) * KADRA_GRANDO;
+                        let folia_fino = folia_adreso + KADRA_GRANDO;
+                        let estas_ecam = ecamoj.iter().any(|ecam| {
+                            ecam.bazo <= folia_adreso
+                                && folia_fino <= ecam.bazo.saturating_add(ecam.longo)
+                        });
+                        let descriptor = if estas_ecam {
+                            aparato_folio(folia_adreso)
+                        } else {
+                            normala_folio(folia_adreso)
+                        };
+                        write_volatile(l3.add(folio), descriptor);
+                    }
+                    write_volatile(l2.add(subero), l3 as u64 | TABELO);
+                    continue;
+                }
+                let descriptor = if kovro {
+                    aparato(adreso)
+                } else {
+                    normala(adreso)
+                };
+                write_volatile(l2.add(subero), descriptor);
+            }
+            write_volatile(l1.add(l1_indekso), l2 as u64 | TABELO);
         }
 
         // MAIR: atributo 0 = normala WB, atributo 1 = Device-nGnRnE.

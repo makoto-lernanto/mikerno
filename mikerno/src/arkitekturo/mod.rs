@@ -145,6 +145,12 @@ pub fn analizi_eniron(starta_informo: *const u8, magio: u32) -> Result<EniraInfo
     }
 }
 
+/// Raportu la firmvarajn datumojn rilatajn al aparato-izolado.
+#[cfg(target_arch = "x86_64")]
+pub fn raporti_aparatan_firmvaron(informo: &EniraInformo) {
+    malantaŭo::acpi::raporti(informo);
+}
+
 /// Konkreta adresa spaco de la aktiva platformo. La nukleo bezonas nomon por
 /// konservi unu spacon por ĉiu procezo; la cetera kodo uzas la trait-on.
 #[cfg(target_arch = "x86_64")]

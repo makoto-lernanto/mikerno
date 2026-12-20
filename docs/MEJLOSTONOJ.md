@@ -1,6 +1,6 @@
 # Mejloŝtonoj de MiKerno
 
-> Stato: 2026-12-01 · Versio de la Cargo-laborloko: 0.10.0
+> Stato: 2026-12-20 · Versio de la Cargo-laborloko: 0.10.1
 >
 > Ĉi tiu dokumento registras kion MiKerno jam atingis, per kio tio estas
 > pruvita, kaj kio venas poste. Ĝi estas la inĝeniera taglibro de la projekto,
@@ -32,7 +32,7 @@
 | M17 | Konservado, dosiersistemo, ŝelo | Plenumita | `virtio-blk` legas/skribas 64 sektorojn; SNDS (6 dosieroj, 1 dosierujo; PCI kaj MMIO); `SYS_BRK`, `SYS_EXEC` kaj `SYS_LANĜI` en Ring 3; Ligo kun `listi`, `procezoj`, `mortigi`, `ruli`; `virtio-blk` MMIO-vojo funkcias sur `arm64`; `#[allow]`-purgado por M17 plenigita |
 | M18 | DI, testoj, plena pruvaro | Plenumita | GitHub Actions verde (fmt, clippy, 71 host-testoj, konstruo, Miri, 43 Kani-pruvoj); ses fazoj 0.8.0–0.8.5, ĉiu kun verda DI kaj ISO el la Eldono |
 | M19 | Plena pruvaro kaj 1.0 | Plenumita | Fazo 5: verda DI, kvar validigitaj praŝarĝoj kaj stabila Eldono `v1.0.0` |
-| M20 | Aparata izolado: IOMMU, PCI/DMA | Fazo A (0.10.0) efektivigita; fazoj B–J planitaj | Stato-maŝino kaj IOMMU-kontrakto en [`APARATA-IZOLADO.md`](APARATA-IZOLADO.md); 93 host-testoj |
+| M20 | Aparata izolado: IOMMU, PCI/DMA | Fazoj A (0.10.0) kaj B (0.10.1) efektivigitaj; C–J planitaj | IOMMU-kontrakto, ACPI/FDT-malkovro kaj PCI-identeco; 104 host-testoj |
 | M21 | SMP, afineco kaj IPI | Post 1.0; proponitaj akceptkriterioj sube | Du CPU-oj en QEMU sur `x86_64` kaj `arm64`; IPI, TLB-forigo kaj samtempa planado validigitaj |
 | M22 | ABI 3: kunhava memoro, frambufa kapablo, resursoj | Kontrakto proponita | [ABI-3-K1-K2.md](ABI-3-K1-K2.md) |
 
@@ -191,6 +191,7 @@ eniras la kernan bildon.
 | 2026-11-27 | 1.0.0 | 66 | 15678 | 12184 | 2070 | 1424 |
 | 2026-11-27 | 1.0.0 | 66 | 15678 | 12184 | 2070 | 1424 |
 | 2026-12-01 | 0.10.0 | 67 | 15988 | 12372 | 2150 | 1466 |
+| 2026-12-20 | 0.10.1 | 67 | 15988 | 12372 | 2150 | 1466 |
 
 ---
 
@@ -3314,6 +3315,50 @@ ambaŭ presis `[MiKerno] Saluton, mi estas MiKerno v0.10.0!`, atingis la ŝelon
 `Ligo 0.1 — objekta ŝelo de Horizonto · ABI 2` kaj finis per
 `[kerno] fina stato: 7 mortintaj, 0 pretaj, 0 blokitaj` (1029 tikoj sur
 `x86_64`, 1010 sur `arm64`), sen `MALBONE`.
+
+---
+
+#### M20-B — efektivigita (0.10.1)
+
+**Efektivigo.** La komunaj, MMIO-sendependaj analiziloj en
+`kernologiko::aparata_izolado` validigas ACPI-RSDP/RSDT/XSDT-kontrolsumojn kaj
+adresojn, MCFG-regionojn, DMAR-remap-unuojn kaj aparato-skuopojn, kaj IVRS
+IVHD/IVMD-strukturojn. Ili kontrolas longecon, limojn, rezervitajn kampojn,
+adresajn superfluojn kaj duoblaĵojn; la nesubtenata IVHD-tipo `0x40` estas
+rifuzata, ne raportata kiel validigita. La FDT-analizilo kontrolas PCIe-ECAM,
+SMMUv3-registron/interrompojn, phandle-ojn kaj la requester-ID-al-Stream-ID-
+mapon, inkluzive de interkovroj kaj limoj.
+
+Sur `x86_64`, PVH transdonas RSDP-on kaj Multiboot2 tipoj 14/15 transdonas la
+malnovan/novan ACPI-strukturon; legado okazas nur el kontrolitaj, rezervitaj
+fizikaj regionoj sub 4 GiB. La PCI-enketo iras tra ĉiuj busoj kaj
+multfunkciaj funkcioj, sed la ekzistanta `0xCF8/0xCFC`-vojo eksplicite restas
+limigita al segmento 0. Sur `arm64`, FDT-donita ECAM estas mapita kiel Device
+memoro antaŭ legado; la enumerilo raportas SBDF kaj la mapitan Stream ID.
+Neniu vojo ŝaltas busan regadon laŭ sola malkovro, kaj M20-B ne asertas
+funkciantan DMA-izoladon. Nativa arm64-UEFI/ACPI/IORT ne estas subtenata.
+
+**Testoj kaj loka kontrolo.** `just kontroli` trapasis kun 104 gastigantaj
+testoj, formato, ĉiuj tri Clippy-kontroloj kaj la tuta workspace-konstruo.
+La parser-testoj inkluzivas kontrolsumajn kaj longajn erarojn, IVRS/DMAR
+variantojn, MCFG-regionajn interkovrojn/kapaciton, misformitan FDT, RID/SID-
+interkovrojn kaj troajn mapojn. Kani ne estis lanĉita loke laŭ la deponeja
+regulo.
+
+**QEMU.** PVH, x86 BIOS-ISO kaj x86 UEFI-ISO praŝarĝiĝis; BIOS kaj UEFI
+raportis la saman virtio-blk-identon `0000:00:04.0`, kaj la mankanta IOMMU-
+informo estis raportita kiel nevalidigita. QEMU `q35` kun `intel-iommu`
+raportis validigitajn MCFG/DMAR-strukturojn kaj `virtio-blk` ĉe
+`0000:00:03.0`. Arm64 FDT kun SMMUv3 kaj moderna PCI `virtio-blk` raportis
+`0000:00:02.0`, RID `0x10` → SID `0x10`; la norma arm64-UEFI-ISO praŝarĝiĝis,
+sed ĝia firmvara FDT ne enhavis PCI-ECAM-aparaton, do ĝi ne estas pruvo pri tiu
+PCI-enketo. Ĉi tiuj estas malkovro- kaj identecaj provoj, ne DMA-izoladaj
+provoj.
+
+**Eldono kaj DI.** La 0.10.1 ISO-oj estis loke rekonstruitaj kaj praŝarĝitaj,
+sed ne estas publikigitaj: la kodaj ŝanĝoj ankoraŭ ne estas puŝitaj kaj la
+deviga nuba DI ne estas verda. La eldono sekvas nur post la puŝo, sukcesa DI
+kaj la postulataj ISO-kontroloj. M20-C ne estas komencita.
 
 ---
 

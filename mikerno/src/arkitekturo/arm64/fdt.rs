@@ -33,6 +33,10 @@ enum Speco {
 
 pub struct Fdt {
     datumoj: &'static [u8],
+    aparata_izolado: Result<
+        kernologiko::aparata_izolado::fdt::Analizo,
+        kernologiko::aparata_izolado::fdt::Eraro,
+    >,
     off_struct: usize,
     off_strings: usize,
     size_struct: usize,
@@ -64,6 +68,7 @@ impl Fdt {
 
         let mut fdt = Self {
             datumoj,
+            aparata_izolado: kernologiko::aparata_izolado::fdt::analizi(datumoj),
             off_struct: 0,
             off_strings: 0,
             size_struct: 0,
@@ -108,6 +113,13 @@ impl Fdt {
 
     pub fn initrd(&self) -> Option<(u64, u64)> {
         self.initrd
+    }
+
+    pub fn aparata_izolado(
+        &self,
+    ) -> Result<kernologiko::aparata_izolado::fdt::Analizo, kernologiko::aparata_izolado::fdt::Eraro>
+    {
+        self.aparata_izolado
     }
 
     fn analizu(&mut self) -> Option<()> {

@@ -70,6 +70,8 @@ pub fn ĉefa(informo: EniraInformo, bazo: u64, origino: u64) {
     crate::arkitekturo::testi_ac();
     testi_gardojn();
     crate::arkitekturo::instali_sistemvokon();
+    #[cfg(target_arch = "x86_64")]
+    crate::arkitekturo::raporti_aparatan_firmvaron(&informo);
     crate::skribu!(
         "[kerno] memoro: {} regionoj, {} MiB uzeblaj\n",
         informo.memora_mapo.regionoj().len(),

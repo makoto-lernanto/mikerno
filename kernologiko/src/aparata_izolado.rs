@@ -12,6 +12,9 @@
 
 use crate::memoro::KADRA_GRANDO;
 
+pub mod acpi;
+pub mod fdt;
+
 /// La maksimuma aparata numero en unu PCI-buso (5 bitoj).
 pub const MAKSA_APARATO: u8 = 31;
 /// La maksimuma funkcia numero de PCI-aparato (3 bitoj).

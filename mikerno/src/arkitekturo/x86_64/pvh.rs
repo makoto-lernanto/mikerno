@@ -120,6 +120,7 @@ pub fn analizi(starta_informo: *const u8) -> Result<EniraInformo, EniraEraro> {
 
     Ok(EniraInformo {
         memora_mapo,
+        rsdp_adreso: (starta.rsdp_paddr != 0).then_some(starta.rsdp_paddr),
         rezervindaj,
         frambufo: None,
         moduloj: modula_eroj,

@@ -18,7 +18,7 @@ La celo de la projekto estas fari legeblan, hobleblan kaj pruveblan
 demonstration de kompleta unuprocesora kerno: de la unua instrukcio en 32-bita
 reĝimo ĝis antaŭokupa planisto, mesaĝa IK kaj uzanta procezo en Ring 3.
 
-- **Versio:** 0.10.0 (Cargo-laborloko)
+- **Versio:** 0.10.1 (Cargo-laborloko)
 - **Eldono:** `v1.0.0` (stabila; `v0.9.3` estis la antaŭeldono)
 - **Arkitekturo:** `x86_64` kaj `arm64` (AArch64), unuprocesora
 - **Cela triopo:** `x86_64-unknown-none`
@@ -909,7 +909,7 @@ KASLR-vojo same funkcias (`0x8c00000`) kaj nur SMEP/SMAP estas preterlasitaj.
 Ĉe sukcesa starto la seriala konzolo montras (mallongigite):
 
 ```text
-[MiKerno] Saluton, mi estas MiKerno v0.10.0!
+[MiKerno] Saluton, mi estas MiKerno v0.10.1!
 [kerno] KASLR: kerna bazo 0x… (deŝovo 0x…); la bildo venis de 0x100000
 [kerno] SMEP subtenata: jes
 [kerno] SMAP subtenata: jes
@@ -1162,6 +1162,8 @@ kaj la saman FNV-1a-haketon, do la bildo estas komparebla bajto post bajto.
   senŝanĝe funkcias. Alta-duona kerno ne estis necesa por tiu ĉi firmigo, kaj
   IOMMU-izolado venas en M20 (post 1.0); la minacmodelo kaj la starta
   stato-maŝino estas fiksitaj en `docs/APARATA-IZOLADO.md` (M20-A, 0.10.0).
+  M20-B (0.10.1) aldonas validigon de ACPI/FDT kaj PCI-identigon, sed ankoraŭ
+  ne aktivigas IOMMU-tradukon aŭ DMA-izoladon.
 - **Unuprocesora**: neniu SMP aŭ CPU-afineco.
 - **Fiksaj limoj**: 8 fadenoj, 16 mesaĝoj po fadeno, 64 bajtoj po mesaĝo,
   4 GiB fizika memoro.
