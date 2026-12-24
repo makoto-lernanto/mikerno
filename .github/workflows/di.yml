@@ -87,7 +87,8 @@ jobs:
         run: just miri
 
   # Kani bezonas la liston de la pruvoj por la matrico. `cargo kani list`
-  # skribas `kani-list.json` kun la plenaj (modulaj) nomoj de la pruvoj.
+  # skribas `kani-list.json` kun la plenaj (modulaj) nomoj de la pruvoj; ĝis
+  # Kani 0.68 ĝi estas en la radiko, ekde 0.69 en `target/kani/`.
   kani-pretigi:
     name: Pretigi la liston de Kani-pruvoj
     runs-on: ubuntu-latest
@@ -119,10 +120,18 @@ jobs:
           rustup default 1.100.0
           cargo kani -p mikerno -Z unstable-options --ignore-global-asm \
             list --format json
-          nombro=$(jq '."standard-harnesses" | [.[][]] | length' kani-list.json)
+          LISTO="kani-list.json"
+          if [[ ! -f "$LISTO" && -f target/kani/kani-list.json ]]; then
+            LISTO="target/kani/kani-list.json"
+          fi
+          if [[ ! -f "$LISTO" ]]; then
+            echo "kani-list.json ne trovita" >&2
+            exit 1
+          fi
+          nombro=$(jq '."standard-harnesses" | [.[][]] | length' "$LISTO")
           echo "Pruvoj: $nombro"
           test "$nombro" -gt 0
-          echo "pruvoj=$(jq -c '."standard-harnesses" | [.[][]] | to_entries | map({indekso: .key, pruvo: .value})' kani-list.json)" >> "$GITHUB_OUTPUT"
+          echo "pruvoj=$(jq -c '."standard-harnesses" | [.[][]] | to_entries | map({indekso: .key, pruvo: .value})' "$LISTO")" >> "$GITHUB_OUTPUT"
 
   # Unu pruvo por tasko: pruvo, kiu blokiĝas, estas nuligita de `timeout`
   # post 10 minutoj kaj ĝia protokolo supreniĝas; la ceteraj finiĝas sendepende.

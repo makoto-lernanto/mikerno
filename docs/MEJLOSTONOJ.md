@@ -193,6 +193,7 @@ eniras la kernan bildon.
 | 2026-12-01 | 0.10.0 | 67 | 15988 | 12372 | 2150 | 1466 |
 | 2026-12-20 | 0.10.1 | 67 | 15988 | 12372 | 2150 | 1466 |
 | 2026-12-24 | 0.10.1 | 72 | 18705 | 14912 | 2201 | 1592 |
+| 2026-12-24 | 0.10.1 | 72 | 18705 | 14912 | 2201 | 1592 |
 
 ---
 
@@ -1095,7 +1096,9 @@ kaj ĉe `pull_request`, kun nurlega permeso al la deponeja enhavo. Tri taskoj:
   konvertas ĝin al la plata `Image`.
 - `kani-pretigi` (`needs: kontroli-kaj-konstrui`) — instalas Rust 1.100.0 kaj Kani,
   do `cargo kani -p mikerno … list --format json`; la plenaj nomoj de la
-  pruvoj el `kani-list.json` pasas al la matrico kiel JSON.
+  pruvoj el `kani-list.json` pasas al la matrico kiel JSON. Ekde Kani 0.69.0
+  la listo skribiĝas en `target/kani/kani-list.json`; la tasko legas unue la
+  historian lokon en la radiko, poste tiun en `target/kani/`.
 - `kani-kontroli` (`needs: kani-pretigi`, matrica, `fail-fast: false`) — unu
   tasko por ĉiu pruvo: `timeout -k 10 600 cargo kani -p mikerno …
   --exact --harness <pruvo>` (10 min por pruvo) sub `timeout-minutes: 30`.
