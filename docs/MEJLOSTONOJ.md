@@ -192,6 +192,7 @@ eniras la kernan bildon.
 | 2026-11-27 | 1.0.0 | 66 | 15678 | 12184 | 2070 | 1424 |
 | 2026-12-01 | 0.10.0 | 67 | 15988 | 12372 | 2150 | 1466 |
 | 2026-12-20 | 0.10.1 | 67 | 15988 | 12372 | 2150 | 1466 |
+| 2026-12-24 | 0.10.1 | 72 | 18705 | 14912 | 2201 | 1592 |
 
 ---
 
@@ -3355,10 +3356,24 @@ sed ĝia firmvara FDT ne enhavis PCI-ECAM-aparaton, do ĝi ne estas pruvo pri ti
 PCI-enketo. Ĉi tiuj estas malkovro- kaj identecaj provoj, ne DMA-izoladaj
 provoj.
 
-**Eldono kaj DI.** La 0.10.1 ISO-oj estis loke rekonstruitaj kaj praŝarĝitaj,
-sed ne estas publikigitaj: la kodaj ŝanĝoj ankoraŭ ne estas puŝitaj kaj la
-deviga nuba DI ne estas verda. La eldono sekvas nur post la puŝo, sukcesa DI
-kaj la postulataj ISO-kontroloj. M20-C ne estas komencita.
+**Eldono kaj DI.** La runo
+[50593128234](https://github.com/makoto-lernanto/mikerno/actions/runs/50593128234)
+ĉe la puŝita komito `335e754` enhavis 62 verdajn taskojn: `kontroli-kaj-konstrui`,
+`miri-kontroli`, `permesiloj-kontroli`, `kani-pretigi`, la tutan matricon
+`kani-kontroli`, `paki-iso` kaj la kvin `qemu-kontroli`-taskojn. La 0.10.1
+ISO-oj estis konstruitaj el tiu komito per `just iso` kaj `just iso-arm`, kaj
+ambaŭ praŝarĝiĝis sen `MALBONE` per `tools/kontroli-qemu.sh` (1004 tikoj sur
+`x86_64`, 1018 sur `arm64`), kun la sama piksela haketo `0xecf1f6dbe1421575`.
+La Eldono [`v0.10.1`](https://github.com/makoto-lernanto/mikerno/releases/tag/v0.10.1)
+estas la plej nova, montras al `335e754`, inkluzivas ankaŭ la jam en `main`-ajn
+ABI 3-ŝanĝojn (K1–K3, K8; `ABI_VERSIO = 3`) kaj enhavas ambaŭ ISO-ojn:
+
+| Dosiero | SHA-256 |
+| --- | --- |
+| `mikerno.iso` | `3969e9140588e351ee27a2c0a9fbe140ca4065f0a404774c3e4265d2a7eabbdf` |
+| `mikerno-arm.iso` | `2103d2b0eecf5a86b0c0b160691ad85a3473171501c5f1c9a235915b79c76d1c` |
+
+M20-C ne estas komencita.
 
 ---
 
