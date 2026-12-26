@@ -70,8 +70,9 @@ reĝimo ĝis antaŭokupa planisto, mesaĝa IK kaj uzanta procezo en Ring 3.
 | SMAP: Ring 0 legas/skribas uzantajn foliojn nur en `STAC`/`CLAC`-fenestroj (`CR4.SMAP`), kun RAII-gardo | Funkcias | `arkitekturo/x86_64/firmigo.rs`, `kerno/sistemvoko.rs` |
 | GDT, 256-vektora IDT, escepta raportado | Funkcias | `gdt.rs`, `idt.rs`, `interrompo/mod.rs` |
 | Uzantaj DPL3-segmentoj kaj `int 0x80`-pordego (interrompa, `0xEE`) | Funkcias | `gdt.rs`, `idt.rs`, `kerno/sistemvoko.rs` |
-| Dek unu sistemvokoj per `int 0x80`: `SKRIBI`/`FINI`/`CEDI`/`SENDI`/`RICEVI`/`KREI_FINPUNKTON`/`DONI`/`REVOKI`/`FERMI`/`RICEVI_TEMPO`/`SENDI_TEMPO`, unueca `Mesago`, montrila kontrolo | Funkcias (Ring 0 kaj 3) | `kerno/sistemvoko.rs`, `arkitekturo/x86_64/sistemvoko.rs` |
+| Dudek kvin sistemvokoj per `int 0x80` (ABI 2 `1`–`20` kaj ABI 3 `21`–`25`), unueca `Mesago`, montrila kontrolo | Funkcias (Ring 0 kaj 3) | `kerno/sistemvoko.rs`, `arkitekturo/x86_64/sistemvoko.rs` |
 | ABI 2: `Tenilo` kun du-nivela generacia kontrolo, kapablotabelo, `KREI_FINPUNKTON`/`DONI`/`REVOKI`/`FERMI`, revokaj vekoj `-32`, sendblokado ĉe plena vico, `-90`, `IkStatistiko`, tempolimoj `-110`/`-11`, purigo ĉe proceza detruo | Funkcias (ekde 0.4.5) | `libmikerno/`, `kerno/ik.rs` |
+| ABI 3: kunhavaj objektkapabloj (`SYS_KREI_KUNHAVAN`/`SYS_MAPI_KUNHAVAN`/`SYS_MALMAPI`), frambufa kapablo kun geometrio (`SYS_FRAMBUF`), realaj procezaj resursoj (`SYS_RESURSOJ`), 128 kapablfendoj, permesoj `LEGA`/`SKRIBA`/`KUNHAVAJ`, erar-kodo `-12` | Funkcias (ekde 0.10.1, sen aparta QEMU-scenaro) | `libmikerno/`, `kerno/kunhava.rs`, `kerno/ik.rs`, `kerno/sistemvoko.rs` |
 | TSS kun `RSP0` por Ring 3 → Ring 0 | Funkcias | `tss.rs` |
 | xAPIC (MMIO), malŝalto de 8259-PIC, spuria vektoro `0xFF` | Funkcias | `apic.rs` |
 | 100 Hz perioda temporizilo, kalibrita kontraŭ la PIT | Funkcias | `temporizilo.rs` |
@@ -85,7 +86,7 @@ reĝimo ĝis antaŭokupa planisto, mesaĝa IK kaj uzanta procezo en Ring 3.
 | Ring 3-escepta kapto: `#PF`, `#GP`, `#DE`, `#OF` kaj `#UD` mortigas nur la procezon kaj la sistemo daŭras | Funkcias | `interrompo/mod.rs` |
 | Samtempaj procezoj `4`/`5` kun sama sekreta adreso sed malsamaj kadroj | Funkcias | `kerno/mod.rs`, `kerno/uzantspaco.rs` |
 | Izolado de adresa spaco: spiono `#PF` ĉe nur-viktima paĝo, viktimo pluvivas | Funkcias | `horizonto/`, `interrompo/mod.rs` |
-| 29 formalaj pruvoj per Kani | Verkitaj | `kadro.rs`, `ik.rs` |
+| 52 formalaj pruvoj per Kani (20 IK, 9 planisto, 8 pagado, 6 kadro, 5 vekotemporizilo, 3 komuna, 1 interrompo) | Verkitaj | `kadro.rs`, `ik.rs`, `planisto.rs`, `pagado.rs`, `vekotemporizilo.rs` |
 
 > `horizonto` estas liverata kiel praŝarĝa modulo, muntata super 4 GiB kun la
 > bito `U` tra ĉiuj paĝtabelaj niveloj, kaj ekzekutas en Ring 3 per `iretq`.
@@ -573,10 +574,18 @@ distribuo de kapabloj venas en la sekvaj fazoj (M17).
 
 - `Mesago` (`#[repr(C)]`, 64-bajta datumaro, `tipo`, `sendinto`, `ricevonto`),
 - `FinaPunkto`, `Kapablo`, `Permesoj`, `Tenilo`, `KOMENCA_TENILO`,
-- la dudek sistemvokaj numeroj de ABI 2 (vidu la referencan tabelon sube),
+  `KOMENCA_FRAMBUFA_TENILO`,
+- la dudek kvin sistemvokaj numeroj de ABI 2 (`1`–`20`) kaj ABI 3 (`21`–`25`),
+  vidu la referencan tabelon sube,
 - `Tenilo` — 32-bita kapabla tenilo (8 bitoj da indekso + 24 bitoj da
-  generacio, generacio ekde `1`); la novaj erar-kodoj estas `-9`, `-11`, `-28`,
-  `-32`, `-90` kaj `-110`,
+  generacio, generacio ekde `1`); la erar-kodoj de ABI 2 estas `-9`, `-11`,
+  `-28`, `-32`, `-90` kaj `-110`, kaj ABI 3 aldonas `-12` (`NENIU_MEMORO`),
+- `Permesoj` — 8-bita permesaro: `SENDI`/`RICEVI`/`REVOKI` (`1`/`2`/`4`) kaj la
+  novaj bitoj `LEGA`/`SKRIBA` (`8`/`16`, `KUNHAVAJ = 24`); la kapablotabelo
+  havas `128` fendojn po procezo (en ABI 2 estis `16`),
+- la novaj `#[repr(C)]`-strukturoj `KunhavaMapo` (16 B), `FrambufaInformo`
+  (24 B) kaj `ResursaRekordo` (40 B), kun kompiltempaj grandasertoj,
+- `ABI_VERSIO = 3` ekde 0.10.1,
 - registra ABI: `rax` = numero, `rdi`/`rsi`/`rdx`/`r10` = argumentoj, `rax` =
   rezulto; la voko estas `int 0x80`;
 - starta ABI: `horizonto_komenco(reĝimo: u64, identigilo: u64)` — la kerno
@@ -584,15 +593,19 @@ distribuo de kapabloj venas en la sekvaj fazoj (M17).
   `REĜIMO_EXEC = 4`, `REĜIMO_FONO = 5`, `REĜIMO_ŜELO = 6`,
   `REĜIMO_NEVALIDA = 7`) kaj la procezan identigilon en `RSI`.
 
-#### Referenca tabelo de ABI 2
+#### Referenca tabelo de ABI 2 kaj ABI 3
 
-La dudek voknumeroj, iliaj argumentoj, rezultoj kaj erar-kodoj. Ĉiuj numeroj
-venas el `libmikerno::syscall` kaj estas kontrolataj kontraŭ la konstantoj per
+La dudek kvin voknumeroj, iliaj argumentoj, rezultoj kaj erar-kodoj: `1`–`20`
+estas la frostigita ABI 2, `21`–`25` estas la aldona ABI 3 (vidu
+[`docs/ABI-3-K1-K2.md`](docs/ABI-3-K1-K2.md)). Ĉiuj numeroj venas el
+`libmikerno::syscall` kaj estas kontrolataj kontraŭ la konstantoj per
 `tools/dokumentaro.sh`. La kvar argumentoj `a0`–`a3` mapiĝas al
 `rdi`/`rsi`/`rdx`/`r10` sur `x86_64` kaj al `x0`–`x3` sur `arm64`.
 
 **ABI 2 estas frostigita ekde 0.9.1 (M19 Fazo 2):** post 1.0 ajna nekongrua
-ŝanĝo — nova numero, argumento aŭ erar-kodo — postulas `ABI_VERSIO = 3`.
+ŝanĝo al la vokoj `1`–`20` — nova numero, argumento aŭ erar-kodo — postulas
+novan `ABI_VERSIO` (la sekvonta estos `4`); la vokoj `21`–`25` de ABI 3
+aldoniĝis en 0.10.1 kaj ne ŝanĝis la malnovajn numerojn.
 
 | N-ro | Konstanto | Argumentoj (`a0`–`a3`) | Rezulto | Eraroj |
 | --- | --- | --- | --- | --- |
@@ -617,9 +630,9 @@ venas el `libmikerno::syscall` kaj estas kontrolataj kontraŭ la konstantoj per
 | 19 | `SYS_MORTIGI` = 19 | `pid` | `0` | `-1`, `-13`, `-17` |
 | 20 | `SYS_LANĜI` = 20 | `vojo`, `longo` | nova `pid` (> 0) | `-1`, `-17`, `-28` |
 | 21 | `SYS_KREI_KUNHAVAN` = 21 | `grando`, `permesoj`, `0`, `0` | tenilo aŭ negativa eraro | `-1`, `-12`, `-28` |
-| 22 | `SYS_MAPI_KUNHAVAN` = 22 | `tenilo`, `permesoj`, `eligo`, `0` | `0` aŭ negativa eraro | `-1`, `-9`, `-13`, `-17`, `-28` |
+| 22 | `SYS_MAPI_KUNHAVAN` = 22 | `tenilo`, `permesoj`, `eligo`, `0` | `0` aŭ negativa eraro | `-1`, `-9`, `-12`, `-13`, `-17`, `-28` |
 | 23 | `SYS_MALMAPI` = 23 | `tenilo`, `0`, `0`, `0` | `0` aŭ negativa eraro | `-1`, `-9`, `-17` |
-| 24 | `SYS_FRAMBUF` = 24 | `tenilo`, `eligo`, `permesoj`, `0` | `0` aŭ negativa eraro | `-1`, `-9`, `-13`, `-17`, `-28` |
+| 24 | `SYS_FRAMBUF` = 24 | `tenilo`, `eligo`, `permesoj`, `0` | `0` aŭ negativa eraro | `-1`, `-9`, `-12`, `-13`, `-17` |
 | 25 | `SYS_RESURSOJ` = 25 | `celo`, `grando`, `0`, `0` | nombro da rekordoj aŭ negativa eraro | `-1` |
 
 | Kodo | Konstanto | Signifo |
@@ -630,8 +643,9 @@ venas el `libmikerno::syscall` kaj estas kontrolataj kontraŭ la konstantoj per
 | `-4` | — | la mesaĝujo plenas sur la neblokebla kerna vojo |
 | `-9` | `NEVALIDA_TENILO` | la tenilo ne validas, la generacio malakordas aŭ la kapablo revokiĝis |
 | `-11` | `PROVU_DENOVE` | nebloka voko trovis malplenan vicon aŭ plenan mesaĝujon |
-| `-13` | `NEPERMITITA` | la operacio estas malpermesata; la nukleo kaj la ŝelo ne mortigeblas |
-| `-17` | `NE_TROVITA` | la petita dosiero aŭ procezo ne ekzistas |
+| `-12` | `NENIU_MEMORO` | neniu kontigua fizika kadro aŭ paĝtabela kadro, mankanta objekto-bazo aŭ malsukcesa paĝmapado (ekde ABI 3) |
+| `-13` | `NEPERMITITA` | la operacio estas malpermesata: mankanta rajto aŭ malĝusta permesaro en `DONI`/`MAPI_KUNHAVAN`/`FRAMBUF`, fremda frambufa `mapanto`; ankaŭ la nukleo kaj la ŝelo ne mortigeblas |
+| `-17` | `NE_TROVITA` | la petita dosiero aŭ procezo ne ekzistas, aŭ la tenilo jam estas mapita / ankoraŭ ne havas mapadon |
 | `-28` | `TABELO_PLENA` | la finpunkta aŭ kapabla tabelo plenas; ankaŭ la cel-bufro estas tro malgranda |
 | `-32` | `FINPUNKTO_REVOKITA` | la finpunkto revokiĝis aŭ ĝia posedanto finiĝis |
 | `-90` | `TRO_LONGA_MESAGO` | la mesaĝa longo superas `MAKSA_MESAGA_LONGO` |
@@ -640,8 +654,11 @@ venas el `libmikerno::syscall` kaj estas kontrolataj kontraŭ la konstantoj per
 La kvar unuaj kodoj havas konstanton nur en la kerna dispetĉo
 (`MALĜUSTA_ARG`, `NEKONATA_VOKO`, `NEVALIDA_CELLOKO`, `MESAGUJO_PLENA`); la
 ceteraj estas re-eksportitaj de `libmikerno::syscall`. La kompila tempo fiksas
-ankaŭ la aranĝon: `size_of::<Tenilo>() == 4`, `size_of::<Mesago>() == 96` kaj
-`ABI_VERSIO == 2`, kaj `kernologiko` ripetas tiun kontrolon per unu-testoj.
+ankaŭ la aranĝon: `size_of::<Tenilo>() == 4`, `size_of::<Mesago>() == 96`,
+`size_of::<KunhavaMapo>() == 16`, `size_of::<FrambufaInformo>() == 24`,
+`size_of::<ResursaRekordo>() == 40` kaj `ABI_VERSIO == 3`, kaj `kernologiko`
+ripetas la kontrolojn de `Tenilo`, `Mesago`, la version kaj la sinsekvajn
+numerojn `1`–`25` per unu-testoj.
 
 ### Uzanta fenestro
 
@@ -805,12 +822,14 @@ La kerna dispetĉilo (`arkitekturo/x86_64/sistemvoko.rs`) legas
 skribas la rezulton reen en `kadro.rax`. La mesaĝa aranĝo venas el
 `libmikerno::Mesago`, do la kerno kaj Ring 3 kopias la saman `#[repr(C)]`
 strukturon; la kongruo estas fiksita per kompila-tempaj asertoj.
-`kerno/sistemvoko.rs` efektivigas ĉiujn numerojn `1`–`20` el
+`kerno/sistemvoko.rs` efektivigas ĉiujn numerojn `1`–`25` el
 `libmikerno::syscall`: la mesaĝaj kaj kapablaj vokoj (`SENDI`, `RICEVI`,
 `KREI_FINPUNKTON`, `DONI`, `REVOKI`, `FERMI`), la tempaj vokoj (`RICEVI_TEMPO`,
 `SENDI_TEMPO`, `DORMI`), la procezaj (`FINI`, `CEDI`, `MORTIGI`, `LANĜI`,
 `EXEC`), la konsolaj (`SKRIBI`, `ENIGI`) kaj la SNDS/procezaj legiloj
-(`LISTI`, `LEGI`, `PROCEZOJ`), plus `BRK` por la kupa limo. Ring 3-bufroj estas
+(`LISTI`, `LEGI`, `PROCEZOJ`), plus `BRK` por la kupa limo kaj la kvin vokoj de
+ABI 3 (`KREI_KUNHAVAN`, `MAPI_KUNHAVAN`, `MALMAPI`, `FRAMBUF`, `RESURSOJ`).
+Ring 3-bufroj estas
 ne-nulaj, limigitaj kaj ene de la anoncitaj bilda kaj stakaj regionoj (la
 limoj venas el la nuna procezo mem, `Procezo::bildaj_limoj()`); la tenilaj
 vokoj validigas la kapablon en du niveloj (fendo + finpunkta generacio);
@@ -901,8 +920,10 @@ KASLR-vojo same funkcias (`0x8c00000`) kaj nur SMEP/SMAP estas preterlasitaj.
 
 `just kontroli` unue kontrolas la dokumentan version per `tools/versio.sh
 --kontroli` kaj poste vokas
-`cargo kani -p mikerno -Z unstable-options --ignore-global-asm`; la 29 pruvoj
-(6 pri la kadro-alokilo, 20 pri la IK) pruviĝis verde per Kani 0.68.0.
+`cargo kani -p mikerno -Z unstable-options --ignore-global-asm`; la 52 pruvoj
+(20 pri la IK, 9 pri la planisto, 8 pri la pagado, 6 pri la kadro-alokilo, 5
+pri la vekotemporizilo, 3 pri la komuna arkitekturo kaj 1 pri la interrompo)
+pruviĝis verde; la DI-matricon kani-kontroli uzas `kani-version: latest`.
 
 ### Kion vi devus vidi
 
@@ -1107,7 +1128,8 @@ kaj la saman FNV-1a-haketon, do la bildo estas komparebla bajto post bajto.
 │       │   ├── objekto.rs      # Fadeno, stato, konteksta posedo
 │       │   ├── procezo.rs      # Procezo, proceza stato, privata spaco
 │       │   ├── planisto.rs    # rondiga planisto
-│       │   ├── sistemvoko.rs   # ĉiuj `SYS_*` (1–20): mesaĝoj, kapabloj, procezoj, SNDS
+│       │   ├── sistemvoko.rs   # ĉiuj `SYS_*` (1–25): mesaĝoj, kapabloj, procezoj, SNDS
+│       │   ├── kunhava.rs      # kunhavaj objektoj, mapadoj, frambufa stato
 │       │   ├── uzantspaco.rs   # ELF64-ŝargo, stako, U-kontrolo
 │       │   └── ik.rs          # mesaĝoj, kapabloj + Kani-pruvoj
 │       └── ekrano/
@@ -1115,7 +1137,7 @@ kaj la saman FNV-1a-haketon, do la bildo estas komparebla bajto post bajto.
 │           ├── fonto.rs        # Tiparo, TIPAROJ, glifo()
 │           └── fonto/*.bin     # kvar rasterigitaj strekoj (DejaVu)
 ├── libmikerno/
-│   └── src/{lib,kapablo,mesago,syscall}.rs
+│   └── src/{lib,kapablo,mesago,registro,starto,syscall}.rs
 ├── kernologiko/
 │   └── src/{lib,adreso,aparata_izolado,memoro,mesagujo,preta_vico,snds,vekotemporizilo,vojo}.rs
 ├── horizonto/
@@ -1128,7 +1150,7 @@ kaj la saman FNV-1a-haketon, do la bildo estas komparebla bajto post bajto.
 │   └── limine/                 # praŝarĝilo (binaraj dosieroj)
 ├── third_party/dejavu/         # permesilo de la fonto
 └── docs/
-    ├── ABI-3-K1-K2.md          # propono por ABI 3 (K1, K2, K8)
+    ├── ABI-3-K1-K2.md          # efektivigita kontrakto de ABI 3 (K1, K2, K3, K8)
     ├── ANONCO-1.0.md           # preparita anonco por la eldono 1.0
     ├── APARATA-IZOLADO.md      # minacmodelo kaj starta kontrakto de M20-A
     ├── ARM.md                  # plano por la arm64-ŝpuro
@@ -1173,16 +1195,29 @@ kaj la saman FNV-1a-haketon, do la bildo estas komparebla bajto post bajto.
   kapablojn; plena vico premegas la sendanton anstataŭ perdi mesaĝojn; la
   tempaj vokoj ofertas senfinan, neblokan kaj milisekundan atendon kun absoluta
   limdato; mankas nur `fork`/`exec`-distribuo de kapabloj (M17).
-- **Ring 3-esceptoj nur `#PF`/`#GP`**: tiuj du mortigas la procezon; aliaj
-  esceptoj — ankaŭ el Ring 3 — restas fatalaj, kaj demando-paĝado ne
-  ekzistas.
+- **Ring 3-esceptoj**: la kvin esceptoj `#PF`, `#GP`, `#DE`, `#OF` kaj `#UD`
+  mortigas nur la kulpan procezon kaj lasas la sistemon vivi; ceteraj esceptoj —
+  ankaŭ el Ring 3 — restas fatalaj, kaj demando-paĝado ne ekzistas. En QEMU
+  `horizonto` kovras el tiuj kvin nur `#PF` (mankanta sekreta paĝo) kaj `#UD`
+  (`ud2`/`udf`); por `#GP`, `#DE` kaj `#OF` ne ekzistas scenaro.
+- **Kunhava memoro kaj frambufo (ABI 3)**: la kerno estas unuprocesora, do la
+  kunhavaj mapadoj, malmapadoj, revokoj kaj la frambufa stato (`mapanto`/
+  `mapita`) ne estas SMP-sekuraj (M21). Ne ekzistas `SYS_FRAMBUF_AGORDI` nek
+  `REĜIMO_SESIO`; la frambufa geometrio venas el la praŝarĝilo, kaj la
+  frambufa kapablo estas instalita nur en la starta ŝelo. `kunhava.rs` havas
+  gastigan teston sed neniun Kani-pruvon, kaj ne ekzistas aparta
+  ABI 3-QEMU-scenario.
 - **Frambufo**: nur 32 bitoj/pikselo, kvar fiksaj strekoj (8×16 … 32×64), 111 glifoj
   (95 ASCII + Esperanto + citiloj), malplenigo anstataŭ rulumo.
-- **Pruvoj**: 29 Kani-pruvoj spegulas la bitan logikon sur 64 kadroj kaj
-  malgrandaj lokaj kapablotabeloj; la produkta kodo mem ne estas pruvita.
-  `just kontroli` postulas apartan Kani-instalon.
-- **Neniu DI nek testa pruvaro**: la kontrolo estas `konstrui` + `clippy` + `cargo fmt` +
-  QEMU-smoka testo.
+- **Pruvoj**: 52 Kani-pruvoj spegulas la bitan logikon de la kadro-alokilo, la
+  IK, la planisto, la pagadon, la vekotemporizilon kaj la komunan
+  arkitekturon sur malgrandaj lokaj strukturoj; la produkta kodo mem ne estas
+  pruvita. `just kontroli` postulas apartan Kani-instalon.
+- **DI en GitHub Actions**: `di.yml` rulas `just kontroli` (versio, dokumenta
+  kontrolo, unu-testoj, formato, clippy ambaŭ arkoj, konstruo), la arm64-bildon,
+  `cargo-deny`, Miri por `kernologiko`, la Kani-matricion `kani-kontroli`
+  (unu pruvo po tasko) kaj la ISO-pakadon; Kani kaj Miri ne ruliĝas loke sen
+  aparta instalado.
 - **Versio**: la sola fonto estas `Cargo.toml`; la saluta linio legas
   `env!("CARGO_PKG_VERSION")` dum kompilado, do `just ruli` kaj la ISO montras
   la saman version, kaj `limine.conf` ne portas version. La dokumentojn

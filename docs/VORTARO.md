@@ -139,6 +139,10 @@ komentoj kaj protokolaj nomoj de ambaŭ projektoj sekvu ĝin.
 | `procezoj` | processes | `SYS_PROCEZOJ` (18): kopias `ProcezoRekordo`-jn; bazo de la samnoma komando. |
 | `mortigi` | kill | `SYS_MORTIGI` (19): finigas procezon; `pid ≤ 1` estas protektita (`NEPERMITITA`). |
 | `lanĉi` | launch | `SYS_LANĜI` (20): kreas novan procezon el ELF en SNDS; la komando `ruli` uzas ĝin. |
+| `krei kunhavan objekton` | create shared object | `SYS_KREI_KUNHAVAN` (21): `grando` kaj `permesoj` (nur `LEGA` aŭ `KUNHAVAJ`); nuligita, kontinua objekto kun posedanto kaj referenckalkulo `1`; redonas `Tenilo`. |
+| `mapi kunhavan objekton` | map shared object | `SYS_MAPI_KUNHAVAN` (22): mapas la objekton en la nuna procezon kaj skribas 16-bajtan `KunhavaMapo` al `eligo`; la vokanto ne fiksas adreson. |
+| `mapi la frambufon` | map the framebuffer | `SYS_FRAMBUF` (24): mapas la frambufon permesoj `KUNHAVAJ` kaj skribas 24-bajtan `FrambufaInformo` al `eligo`. |
+| `resursoj` | resources | `SYS_RESURSOJ` (25): kopias 40-bajtajn `ResursaRekordo`-jn por la vivaj procezoj `1`–`7` kaj redonas ilian nombron. |
 | `anstataŭigi la adresan spacon` | replace the address space | `Procezo::anstataŭigi_spacon`: ŝaltas la kernan radikon, anstataŭigas, restarigas la kupan limon kaj detruas la malnovan spacon. |
 | `munti el bufro` | mount from buffer | `uzantspaco::munti_el_bufro`: la sama `ŝargi_bildon` kiel la praŝarĝo, sed el kontiguaj kadroj. |
 | `kontiguaj kadroj` | contiguous frames | `aloki_kontiguajn`: fizika regiono por legi la ELF-on el SNDS. |
@@ -188,34 +192,36 @@ komentoj kaj protokolaj nomoj de ambaŭ projektoj sekvu ĝin.
 | `mesaĝujo` | mailbox / message queue | |
 | `finpunkto` | endpoint | `FinaPunkto`. |
 | `kapablo` | capability | `Kapablo`. |
-| `permeso` | permission | `Permesoj`: `SENDI`, `RICEVI`, `REVOKI`, `ĈIUJ`, `PLENAJ`. |
+| `permeso` | permission | `Permesoj`: `SENDI`, `RICEVI`, `REVOKI`, `ĈIUJ`, `PLENAJ` kaj la ABI 3-bitoj `LEGA` (8), `SKRIBA` (16), `KUNHAVAJ` (`LEGA | SKRIBA` = 24). |
 | `tenilo` | handle | `Tenilo`: 8 bitoj da indekso + 24 bitoj da generacio; `0` estas malvalida. |
 | `generacio` | generation | 24 bitoj, komenciĝas ĉe `1`; altiĝas ĉe reuzo de fendo (kontraŭ-ABA). |
-| `indekso` | index | `Tenilo::indekso`, `0..=15`; `Tenilo` rifuzas pli grandan valoron. En Versio la laborspaca indekso estas aparta koncepto (vidu supre). |
+| `indekso` | index | `Tenilo::indekso`, `0..=127` (`Tenilo::MAKSA_INDEKSO = 127`, ekde ABI 3); `Tenilo` rifuzas pli grandan valoron. En Versio la laborspaca indekso estas aparta koncepto (vidu supre). |
 | `finpunkta objekto` | endpoint object | `FinaPunktoObjekto` (Fazo 2); posedas la vicon kaj la atendoliston. |
-| `revoki` | revoke | `REVOKI` (8): ĉiam tutfinpunkta (C14); `rsi` devas esti `0`; finpunkta generacio +1, ĉiuj teniloj malvalidiĝas; blokita ricevanto vekiĝas per `-32`. |
+| `revoki` | revoke | `REVOKI` (8): por finpunktoj ĉiam tutfinpunkta (C14); `rsi` devas esti `0`; finpunkta generacio +1, ĉiuj teniloj malvalidiĝas; blokita ricevanto vekiĝas per `-32`. Objektkapabloj de kunhava memoro kaj frambufo neniam portas `REVOKI`, do `SYS_REVOKI` kun ili redonas `-1` eĉ por la posedanto: ilia revoko okazas per posedanta morto aŭ per la lasta posedanta `SYS_FERMI`. |
 | `revokita` | revoked | `IkEraro::Revokita`: la finpunkto revokiĝis aŭ ĝia posedanto finiĝis; `-32`. |
 | `revoka veko` | revocation wake | `REVOKAJ_VEKOJ[fadeno]`: unufoja marko por blokita ricevanto; `ricevi_kapable`/`ricevi_mesagon` ĝin konsumas kaj redonas `-32`. |
 | `revoki la defaŭltan finpunkton` | revoke the default endpoint | `revoki_defaŭltan(fadeno)`: kerna vojo sen kapabla kontrolo (C8). |
 | `forigi finpunkton` | remove endpoint | `forigu_finpunkton(fendo)`: liberigas ĉiujn kongruajn kapablofendojn en ĉiuj tabeloj, la finpunktan objekton, kaj vekas la ricevanton. |
-| `purigi procezon` | clean up a process | `purigi_procezon(procezo)`: ĉe `SYS_FINI`, mortiga escepto kaj prepar-eraroj; liberigas la kapablojn kaj revokas la posedatajn finpunktojn. |
+| `purigi procezon` | clean up a process | `purigi_procezon(procezo)`: ĉe `SYS_FINI`, mortiga escepto kaj prepar-eraroj; unue vokas `kunhava::purigi_procezon` (revokas la posedatajn kunhavajn objektojn), poste liberigas ĉiujn kapablofendojn, malpliigas la referencojn kaj forigas la posedatajn finpunktojn. |
 | `detrui uzanton` | destroy a user process | `detrui_uzantan(id)`: `purigi_procezon` + `procezo::detrui`. |
-| `kodo de IK-eraro` | IPC error code | `IkEraro::kodo()`: `-1/-3/-4/-9/-28/-32/-90`; la sistemvoko nur konvertas ĝin al `u64`. |
+| `kodo de IK-eraro` | IPC error code | `IkEraro::kodo()`: `-1/-3/-4/-9/-11/-28/-32/-90/-110`; la sistemvoko nur konvertas ĝin al `u64`. |
 | `akordi` | match | `akordas(aktiva, objekta_generacio, kapabla_generacio)`: la dua validiga nivelo; revoko aŭ emeritiĝo malakordigas ĝin. |
-| `doni` | grant | `DONI` (7): la celo ricevas propran `Tenilo`; la petitaj permesoj devas esti subaro de la fontaj kaj la fonta kapablo restas valida. |
-| `fermi` | close | `FERMI`: fermas unu lokan kapablofendon. |
+| `doni` | grant | `DONI` (7): la celo ricevas propran `Tenilo`; la petitaj permesoj devas esti subaro de la fontaj kaj la fonta kapablo restas valida. Por kunhava memoro nur `LEGA`/`SKRIBA` (kun `SKRIBA` postulanta `LEGA`), por frambufo ekzakte `LEGA`, `SKRIBA` aŭ `KUNHAVAJ`, por finpunkto `SENDI`/`RICEVI`/`REVOKI`; `REVOKI` sur objektkapablo aŭ `LEGA`/`SKRIBA` sur finpunkto → `-1`. Transdono de kunhava objekto pliigas la referenckalkulon, transdono de frambufo ne. |
+| `fermi` | close | `FERMI`: fermas unu lokan kapablofendon. Por kunhava objekto ĝi unue malmapas kaj malpliigas la referencon; se la nuna procezo estas la posedanto kaj neniu `TIPO_KUNHAVA`-kapablo restas, la objekto revokiĝas. Por frambufo la lasta `TIPO_FRAMBUFO`-kapablo de la procezo liberigas `mapanto`/`mapita`; la frambufa objekto mem restas kerna posedaĵo. |
 | `finpunkta identigilo` | endpoint id | `FinaPunktaId` (`u64`); defaŭltaj finpunktoj uzas la fadenan id, eksplicitaj komenciĝas ĉe `UNUA_FINPUNKTA_ID = 16`. |
 | `defaŭlta finpunkto` | default endpoint | Implica finpunkto de fadeno; `registri_fadenon` tenas ĝin vivan por la malnova vojo. |
 | `posedanto` | owner | `FinaPunktoObjekto.posedanto`: la proceza id (`0` = kerno). |
 | `referenckalkulo` | reference counting | `referencoj: u16`; saturiĝas anstataŭ subflui, kaj la objekto liberiĝas ĉe `0`. |
 | `emerita` | retired | `FinaPunktaStato::Emerita`: la generacio eluziĝis, la fendo neniam plu atribuiĝas (C12). |
-| `kapablotabelo` | capability table | `KAPABLOJ: [[KapabloEniro; 16]; 8]`; linio `0` (kerno) restas ĉiam malplena (C8). |
-| `kapablofendo` | capability slot | `KapabloEniro`: `tenilo`, `permesoj`, `finpunkto`, `fp_generacio`, `uzata`. |
+| `kapablotabelo` | capability table | `KAPABLOJ: [[KapabloEniro; 128]; 8]` (128 fendoj po procezo ekde ABI 3, antaŭe 16); linio `0` (kerno) restas ĉiam malplena (C8). |
+| `kapablofendo` | capability slot | `KapabloEniro`: `tenilo`, `permesoj`, `finpunkto`, `fp_generacio`, `objekto_tipo`, `objekto_id`, `uzata`; finpunkta kapablo uzas la du unuajn, objektkapablo la du lastajn. |
 | `kapabla fenda generacio` | capability slot generation | `Kapablotabelo.generacioj[fendo]`: `0` = emerita; la `Tenilo` portas ĝin. |
-| `akiri kapablon` | acquire capability | `akiri_kapablon(procezo, tenilo, bezonataj)`: unua nivelo (fendo + tenilo + permesoj), dua nivelo (aktiva finpunkto kaj `fp_generacio`). |
+| `akiri kapablon` | acquire capability | `akiri_kapablon(procezo, tenilo, bezonataj)`: unua nivelo (fendo + tenilo + permesoj), dua nivelo (aktiva finpunkto kaj `fp_generacio`). `objekta_kapablo(procezo, tenilo, tipo)` faras la saman por objektkapabloj kaj redonas la objektan identigilon. |
+| `objektkapablo` | object capability | `KapabloEniro` kun `objekto_tipo` (`TIPO_KUNHAVA` aŭ `TIPO_FRAMBUFO`) kaj `objekto_id`; la kerno instalas ĝin per `instalu_objekton`. |
 | `rajtoj-subaro` | rights subset | `dono_permesita`: `petitaj & !fontaj == 0`; malobservo redonas `-1`. |
 | `permesa malakcepto` | permission denial | La kapablo validas sed mankas la bito: `-1` (ne `-9`). |
-| `komenca tenilo` | bootstrap handle | `KOMENCA_TENILO = 0x100`: fendo `0`, unua generacio; transira distribuo antaŭ M17. |
+| `komenca tenilo` | bootstrap handle | `KOMENCA_TENILO = 0x100`: fendo `0`, unua generacio; la kerno instalas ĝin ĉe `registri_fadenon`, do ĉiu procezo komencas per defaŭlta finpunkta kapablo. |
+| `komenca frambufa tenilo` | bootstrap framebuffer handle | `KOMENCA_FRAMBUFA_TENILO = 0x101`: fendo `1`, unua generacio; la kerno instalas la `TIPO_FRAMBUFO`-kapablon nur en la starta ŝelo (procezo `1`), se frambufa fizika informo ekzistas. |
 | `ricevanto` | receiver | `FinaPunktoObjekto.ricevanto`: la fadeno blokita en `RICEVI` sur la finpunkto; la sendinto ĝin vekas. |
 | `sendantoj` | blocked senders | `FinaPunktoObjekto.sendantoj: u16`: bitmasko de la fadenoj blokitaj en `SENDI` pro plena vico; bito `id − 1`. |
 | `senda bito` | sender bit | `senda_bito(fadeno) = 1 << (fadeno − 1)`; la vek-buklo traktas la plej malaltan biton kiel fadenon `1`. |
@@ -247,18 +253,22 @@ komentoj kaj protokolaj nomoj de ambaŭ projektoj sekvu ĝin.
 | `fonta filtro` | source filter | `RICEVI_TEMPO.rdx`: fadena id aŭ `0` (ajna); `ricevi_mesagon_atenda(fonto, atendo)` preterlasas fremdajn sendintojn. |
 | `ricevi kun tempolimo` / `sendi kun tempolimo` | receive / send with timeout | `ricevi_kun_tempolimo(tenilo, celo, fonto, ms)`, `sendi_kun_tempolimo(tenilo, mesago, ms)`. |
 | `restarigi procezon` | reset process tables | `inicialigi_procezon(id)`: la kapablotabelo estas statika laŭ identigilo, do `krei` restarigas ĝin por ke `KOMENCA_TENILO` validu ankaŭ post reuzo. |
-| `ABI-versio` | ABI version | `ABI_VERSIO = 2` ekde M14 Fazo 1; frostigita en M19 Fazo 2 (0.9.1). |
-| `ABI-frosto` | ABI freeze | La komuna aranĝo de ABI 2 — `Tenilo` (4 bajtoj), `Mesago` (96 bajtoj), la dudek voknumeroj kaj la erar-kodoj — fiksiĝis en 0.9.1; `libmikerno` asertas la grandezojn kaj la version dum la kompilado, kaj `kernologiko::abi` ripetas la kontrolon per unu-testoj. |
-| `ABI 3 (propono)` | ABI 3 (proposal) | La aldona kontrakto por K1, K2 kaj K8 en [`ABI-3-K1-K2.md`](ABI-3-K1-K2.md); `ABI_VERSIO` restas `2` ĝis la efektivigo. |
-| `referenca tabelo de ABI 2` | ABI 2 reference table | La tabelo en README §«Referenca tabelo de ABI 2» kun la numeroj `1`–`20`, argumentoj, rezultoj kaj eraroj; `tools/dokumentaro.sh` komparas la numerojn kun la konstantoj de `libmikerno::syscall`. |
-| `kunhava memoro` | shared memory | `SYS_KREI_KUNHAVAN`, `SYS_MAPI_KUNHAVAN`, `SYS_MALMAPI`; objekto kun posedanto, teniloj kaj mapadoj. |
-| `frambufa kapablo` | framebuffer capability | `SYS_FRAMBUF`; nur la kompozitoro mapas la frambufon. |
-| `mapanto` | mapper | La unu procezo, kiu rajtas mapi frambufon samtempe. |
-| `resursa rekordo` | resource record | `ResursaRekordo` kaj `SYS_RESURSOJ`; privataj kaj kunhavaj bajtoj, kapabloj kaj finpunktoj. |
+| `ABI-versio` | ABI version | `ABI_VERSIO = 3` ekde 0.10.1; antaŭe `2` ekde M14 Fazo 1, frostigita en M19 Fazo 2 (0.9.1). |
+| `ABI-frosto` | ABI freeze | La komuna aranĝo de ABI 2 — `Tenilo` (4 bajtoj), `Mesago` (96 bajtoj), la dudek voknumeroj `1`–`20` kaj la erar-kodoj — fiksiĝis en 0.9.1; `libmikerno` asertas la grandezojn kaj la version dum la kompilado, kaj `kernologiko::abi` ripetas la kontrolon per unu-testoj. ABI 3 (0.10.1) aldonis `21`–`25` kaj `-12` sen ŝanĝi la malnovajn numerojn. |
+| `ABI 3` | ABI 3 | Efektivigita aldona kontrakto por K1, K2, K3 kaj K8 en [`ABI-3-K1-K2.md`](ABI-3-K1-K2.md): la vokoj `21`–`25`, `ABI_VERSIO = 3`, 128 kapablfendoj kaj permesoj `LEGA`/`SKRIBA`/`KUNHAVAJ`. |
+| `referenca tabelo de ABI 2 kaj ABI 3` | ABI 2 and ABI 3 reference table | La tabelo en README §«Referenca tabelo de ABI 2 kaj ABI 3» kun la numeroj `1`–`25`, argumentoj, rezultoj kaj eraroj; `tools/dokumentaro.sh` komparas la numerojn kun la konstantoj de `libmikerno::syscall`. |
+| `kunhava memoro` | shared memory | `SYS_KREI_KUNHAVAN` (21), `SYS_MAPI_KUNHAVAN` (22), `SYS_MALMAPI` (23); objekto kun posedanto, logika grandeco, kontiguaj nuligitaj kadroj, referenckalkulo kaj mapadoj. Maksimume `MAKSAJ_KUNHAVAJ = 64` objektoj po 64 MiB; la fenestroj lokiĝas inter `KUNHAVA_BAZO` (64 GiB) kaj `KUNHAVA_FINO` (128 GiB). |
+| `KunhavaMapo` | shared mapping record | `#[repr(C)]`, 16 bajtoj: `bazo` (virtuala, paĝ-aliniiĝinta) kaj `grando` (rondigita al 4 KiB); la kerno ĝin skribas al `eligo`. |
+| `objekta tipo` | object type | `TIPO_KUNHAVA` kaj `TIPO_FRAMBUFO` en `KapabloEniro.objekto_tipo`; `0` signifas finpunkton. |
+| `frambufa kapablo` | framebuffer capability | `SYS_FRAMBUF` (24): mapas la frambufon nur de unu procezo samtempe kaj redonas `FrambufaInformo` (24 B) kun virtua `bazo` `FRAMBUFA_BAZO` (128 GiB); la fizika adreso neniam transdonatas al Ring 3. `SYS_FRAMBUF_AGORDI` ne ekzistas. |
+| `FrambufaInformo` | framebuffer info | `#[repr(C)]`, 24 bajtoj: `bazo`, `larĝo`, `alto`, `paŝo`, `bitoj_po_pikselo` (32), `ruĝa`, `verda`, `blua`. |
+| `mapanto` | mapper | La unu procezo, kiu rajtas mapi frambufon samtempe; `mapanto` kaj `mapita` liberiĝas je proceza morto aŭ je la lasta `TIPO_FRAMBUFO`-kapablo per `SYS_FERMI`. |
+| `resursa rekordo` | resource record | `ResursaRekordo` (40 bajtoj) kaj `SYS_RESURSOJ` (25): `pid`, `stato` (`1`/`2`/`3`), `privata_bajtoj`, `kunhavaj_bajtoj`, `kapabloj`, `finpunktoj`. |
 | `versio de la pakaĵo` | package version | `env!("CARGO_PKG_VERSION")`: la saluta linio legas ĝin dum kompilado. |
 | `kontroli version` / `ĝisdatigi version` | check / update the version | `tools/versio.sh --kontroli` / `--ĝisdatigi`; la sola fonto estas `Cargo.toml`. |
 | `nevalida tenilo` | invalid handle (`EBADF`) | `NEVALIDA_TENILO = -9`. |
 | `provu denove` | try again (`EAGAIN`) | `PROVU_DENOVE = -11`. |
+| `neniu memoro` | out of memory (`ENOMEM`) | `NENIU_MEMORO = -12`: neniu kontigua fizika kadro aŭ paĝtabela kadro, mankanta objekto-bazo aŭ malsukcesa paĝmapado; ekde ABI 3. |
 | `tabelo plena` | table full (`ENOSPC`) | `TABELO_PLENA = -28`. |
 | `finpunkto revokita` | endpoint revoked (`EPIPE`) | `FINPUNKTO_REVOKITA = -32`. |
 | `tro longa mesaĝo` | oversize message (`EMSGSIZE`) | `TRO_LONGA_MESAGO = -90`; `IkEraro::TroLongaMesago`; ekde Fazo 5 `SENDI` ĝin redonas, se `Mesago.longo > MAKSA_MESAGA_LONGO`. |
@@ -324,7 +334,7 @@ komentoj kaj protokolaj nomoj de ambaŭ projektoj sekvu ĝin.
 | `privata PDPT` | private PDPT | Kampo `privataj_pdptoj: PrivatajSubtabeloj<PRIVATAJ_VORTOJ>`; trajta aliro `privataj_subtabeloj`. |
 | `reuzo` | reuse | `testi_procezan_reuzon`; la alokilo reuzas liberigitajn kadrojn. |
 | `ciklo` | cycle | Unu krea-detrua ripeto en la reuzoprovo. |
-| `komenca reĝimo` | start mode | `REĜIMO_SEKRETO`, `REĜIMO_SPIONO`; transdonata en `RDI`. |
+| `komenca reĝimo` | start mode | `REĜIMO_*` en `libmikerno::starto`, transdonata en `RDI`: `REĜIMO_SEKRETO` (2), `REĜIMO_SPIONO` (3), `REĜIMO_EXEC` (4), `REĜIMO_FONO` (5), `REĜIMO_ŜELO` (6), `REĜIMO_NEVALIDA` (7). Aparta sesia reĝimo (`REĜIMO_SESIO`) ne ekzistas. |
 | `sekreta paĝo` | secret page | `SEKRETA_ADRESO`; sama virtuala adreso, malsama kadro por procezo. |
 | `dua sekreta paĝo` | second secret page | `SEKRETA_DUA_ADRESO`; nur en la viktima spaco. |
 | `magia numero` | magic number | `MAGIA_NUMERO = 0x4D69_4B65_726E_6F21`. |
@@ -335,7 +345,7 @@ komentoj kaj protokolaj nomoj de ambaŭ projektoj sekvu ĝin.
 | `samtempeco` | concurrency | Ambaŭ procezoj pretaj antaŭ unu `planisto::lanĉi()`. |
 | `interplektiĝi` | interleave | La du procezoj alterne plenumiĝas. |
 | `elformata linio` | formatted line | Unu `SYS_SKRIBI` por linio, por eviti dispecetigon. |
-| `malmapi` | unmap | Forigu eron el la paĝa tabelo. |
+| `malmapi` | unmap | Forigu eron el la paĝa tabelo; `SYS_MALMAPI` (23) forigas la mapadon de `tenilo` nur por `TIPO_KUNHAVA`, la tenilo restas valida, kaj por frambufa aŭ finpunkta tenilo ĝi redonas `-9`. |
 | `proviza` | scratch | Proviza spaco por memtesto. |
 | `kopii` | copy | |
 | `validigi` | validate | |
@@ -602,8 +612,10 @@ eksteraj protokolaj nomoj:
 14. Prozo, konzolaj mesaĝoj kaj montrataj tekstoj uzu la angulajn citilojn
     «…» kaj ‹…›. La ASKIA `"` restas nur en la sintakso de programlingvoj kaj
     dosierformatoj (ankaŭ la angla mapado de la retejo).
-15. La komuna aranĝo de ABI 2 estas frostigita: post 1.0 ajna nekongrua ŝanĝo
-    de la voknumeroj, argumentoj aŭ erar-kodoj postulas `ABI_VERSIO = 3`.
+15. La komuna aranĝo de ABI 2 (vokoj `1`–`20`) kaj de ABI 3 (vokoj `21`–`25`)
+    estas frostigita: post 1.0 ajna nekongrua ŝanĝo de la voknumeroj,
+    argumentoj aŭ erar-kodoj postulas novan `ABI_VERSIO` (la sekva estos `4`).
+    `ABI_VERSIO = 3` ekde 0.10.1.
 16. La pruvokatalogo enhavu unu vicon por ĉiu `#[kani::proof]`, kun la plena
     pruvonomo, la dosiero kaj la invarianto; `tools/dokumentaro.sh --kontroli`
     malakceptas malkongruan nombron.

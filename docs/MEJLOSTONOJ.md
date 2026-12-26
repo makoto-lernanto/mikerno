@@ -34,7 +34,7 @@
 | M19 | Plena pruvaro kaj 1.0 | Plenumita | Fazo 5: verda DI, kvar validigitaj praŝarĝoj kaj stabila Eldono `v1.0.0` |
 | M20 | Aparata izolado: IOMMU, PCI/DMA | Fazoj A (0.10.0) kaj B (0.10.1) efektivigitaj; C–J planitaj | IOMMU-kontrakto, ACPI/FDT-malkovro kaj PCI-identeco; 104 host-testoj |
 | M21 | SMP, afineco kaj IPI | Post 1.0; proponitaj akceptkriterioj sube | Du CPU-oj en QEMU sur `x86_64` kaj `arm64`; IPI, TLB-forigo kaj samtempa planado validigitaj |
-| M22 | ABI 3: kunhava memoro, frambufa kapablo, resursoj | Kontrakto proponita | [ABI-3-K1-K2.md](ABI-3-K1-K2.md) |
+| M22 | ABI 3: kunhava memoro, frambufa kapablo, resursoj | Plenumita (0.10.1) | [ABI-3-K1-K2.md](ABI-3-K1-K2.md): K1, K2, K3 kaj K8; `66d4e32` + `b910826`; 52 Kani-pruvoj, sen aparta ABI 3-QEMU-scenaro |
 
 ### 1.1. La `arm64`-ŝpuro (A0–A4), kunfandita en M15
 
@@ -828,7 +828,7 @@ DI-tasko de ĉiu vico nomiĝas `Formala kontrolo per Kani (<pruvo>)`, kie
 | 11 | `kerno::ik::kani_proofs::fonta_filtro_konservas_fremdajn` | `mikerno/src/kerno/ik.rs` | Filtrila preno forprenas nur kongruan mesaĝon; fremdaj restas kaj revenas sen filtri. |
 | 12 | `kerno::ik::kani_proofs::malplena_mesagujo_ricevas_nenion` | `mikerno/src/kerno/ik.rs` | Malplena mesaĝujo redonas `None` sen subtrahi de nulo. |
 | 13 | `kerno::ik::kani_proofs::preno_konservas_la_invarianton` | `mikerno/src/kerno/ik.rs` | Post preno `nombro` restas en limoj kaj ĉiuj fendoj ekster ĝi restas malplenaj. |
-| 14 | `kerno::ik::kani_tenilo::tenilo_kodigo_roundtrip` | `mikerno/src/kerno/ik.rs` | Valida paro (indekso, generacio) revenas senŝanĝe; generacio `0` kaj indekso super `15` estas rifuzataj. |
+| 14 | `kerno::ik::kani_tenilo::tenilo_kodigo_roundtrip` | `mikerno/src/kerno/ik.rs` | Valida paro (indekso, generacio) revenas senŝanĝe; generacio `0` kaj indekso super `127` estas rifuzataj. |
 | 15 | `kerno::ik::kani_finpunktoj::senda_bito_unuuma` | `mikerno/src/kerno/ik.rs` | La senda bito havas ekzakte unu biton kaj bildigas fadenon `n` al bito `n−1`. |
 | 16 | `kerno::ik::kani_finpunktoj::premrego_postulas_plenan_vicon` | `mikerno/src/kerno/ik.rs` | La politiko enmetas dum loko restas, atendigas blokeblan sendanton kaj rifuzas alie nur plenan vicon. |
 | 17 | `kerno::ik::kani_finpunktoj::generacio_emeritigas` | `mikerno/src/kerno/ik.rs` | La sekva generacio estas strikte pli granda kaj neniam nula; la fendo emeritiĝas ĉe la 24-bita eluziĝo. |
@@ -3525,12 +3525,64 @@ M20 restas aparta.
    matrico estas verdaj. Ĉiu pruvo ligas konkretan SMP-invarianto al sia
    testnomo; unuopa starto sur unu CPU ne sufiĉas por marki M21 plenumita.
 
-**Rilato al M22.** ABI 3-kontrakto kaj uzantspacaj strukturoj povas esti
-preparataj paralele. Tamen la efektivigo de K1/K2, kiu mapas, malmapas aŭ
-liberigas kadrojn uzeblajn de pluraj CPU-oj, ne rajtas esti akceptita antaŭ
-M21-C kaj la TLB-konfirma vojo el M21-D. Ĝis tiam la kerno devas aŭ konservi
-eksplicitan unu-CPU-limon por tiuj adresspacoj aŭ rifuzi la operacion; silenta
-SMP-ne-sekura sukcesvojo ne estas permesata.
+**Rilato al M22.** M22 (ABI 3) estas efektivigita en 0.10.1 sur la nuna
+unuprocesora kerno. La kunhavaj mapadoj, malmapadoj, revokoj kaj la frambufa
+stato (`mapanto`/`mapita`) tamen ne estas SMP-sekuraj: antaŭ ol M21
+lanĉas du CPU-ojn, tiuj vojoj devas fariĝi SMP-sekuraj aŭ resti ligitaj al unu
+CPU. Silenta SMP-ne-sekura sukcesvojo ne estas permesata.
+
+---
+
+### M22 — ABI 3: kunhava memoro, frambufa kapablo kaj resursoj
+
+**Celo.** Aldoni la kromkontrakton ABI 3 por K1 (kunhava memoro), K2
+(frambufa kapablo), K3 (Ring 3-paneo) kaj K8 (resursoj), sen ŝanĝi la
+frostigitajn vokojn `1`–`20` de ABI 2.
+
+**Efektivigo (0.10.1).** La kontrakto estas en
+[ABI-3-K1-K2.md](ABI-3-K1-K2.md) kaj efektivigita per `66d4e32` («ABI 3:
+kompletigi K1, K2, K3 kaj K8»); `b910826` («ABI 3: ripari DI-fiaskojn»)
+sekvis, kaj `399149b` registris la Eldonon `v0.10.1`, kiu enhavas ambaŭ.
+`ABI_VERSIO = 3`. La ŝlosilaj punktoj:
+
+- la kvin novaj vokoj `21`–`25` (`SYS_KREI_KUNHAVAN`, `SYS_MAPI_KUNHAVAN`,
+  `SYS_MALMAPI`, `SYS_FRAMBUF`, `SYS_RESURSOJ`) kaj la sola nova erar-kodo
+  `NENIU_MEMORO = -12`; `-1`, `-3`, `-9`, `-13`, `-17` kaj `-28` restas kiel
+  antaŭe kaj etendiĝas al la novaj objektoj;
+- la kapablotabelo kreskas de 16 al 128 fendoj (`Tenilo::MAKSA_INDEKSO = 127`),
+  kun la novaj permesbitoj `LEGA` (8) kaj `SKRIBA` (16), `KUNHAVAJ = 24`;
+- novaj `#[repr(C)]`-strukturoj `KunhavaMapo` (16 B), `FrambufaInformo` (24 B)
+  kaj `ResursaRekordo` (40 B), kun kompiltempaj grandasertoj;
+- la frambufa tenilo `KOMENCA_FRAMBUFA_TENILO = 0x101` estas instalita nur en
+  la starta ŝelo (procezo `1`), se la praŝarĝilo liveris frambufan fizikan
+  informon; la startaj reĝimoj restas `2`–`7`, sen `REĜIMO_SESIO`, kaj
+  `SYS_FRAMBUF_AGORDI` ne ekzistas.
+
+**Akcepto (K1, K2, K3, K8).** La kriterioj de
+[ABI-3-K1-K2.md](ABI-3-K1-K2.md) §7 kaj §9 estas kovritaj de la kerna kodo:
+K3 baziĝas sur la ekzista Ring 3-escepta traktilo, kiu izolas la kvin esceptojn
+`#PF`, `#GP`, `#DE`, `#OF` kaj `#UD` al la kulpa procezo, kaj K8 sur
+`SYS_RESURSOJ` kun la 40-bajtaj `ResursaRekordo`-j.
+
+**Pruvoj kaj limoj.**
+
+- La pruvokatalogo en §3.1 enhavas 52 Kani-pruvojn; **`kunhava.rs` ne havas
+  `#[kani::proof]`**, do la kunhava vivociklo, la frambufa mapado kaj la
+  resursa kalkulo ne estas formale pruvitaj.
+- Gastigantaj unu-testoj: `kernologiko::abi` pri `Tenilo` (4 B), `Mesago`
+  (96 B), `ABI_VERSIO == 3` kaj la sinsekvaj unikaj numeroj `1`–`25`, plus la
+  testo `virtualaj_fenestroj_ne_interkovras` en `kunhava.rs`; la novaj
+  strukturoj grandasertas kompiltempe en `registro.rs` (16/24/40 B).
+- QEMU: `horizonto` uzas ankoraŭ la ABI 2-scenarojn; ne ekzistas aparta
+  ABI 3-QEMU-scenario, kaj el la kvin Ring 3-esceptoj nur `#PF` kaj `#UD`
+  havas scenaron. Ne rajtas aserti, ke la ABI 3-vokoj estis pruvitaj en QEMU.
+- La DI-rulo `335e754` (62 verdaj taskoj, vidu M20-B) kovras la tutan
+  Kani-matricion; Kani kaj Miri ruliĝas nur en DI, ne loka.
+
+**Resto.** Malfermitaj decidoj (Kani-pruvoj por K1/K2/K8, ABI 3-QEMU-scenario,
+`SYS_FRAMBUF_AGORDI`, KASLR por la kunhava areo) listiĝas en
+[ABI-3-K1-K2.md](ABI-3-K1-K2.md) §11; la SMP-rilato al M21 estas priskribita
+supre.
 
 ---
 
